@@ -247,10 +247,18 @@ function draw() {
   if (meq) for (const h of d.hits) { if (h.t > t) break; if (h.t < t - 1.5 || !h.name) continue; const e = d.players.find((p) => p.player == h.name && pos(p, t)); if (!e) continue; const q = pos(e, t);
     const [a1, b1] = W2S(meq.x, meq.y), [a2, b2] = W2S(q.x, q.y); g.strokeStyle = h.kind == 'taken' ? '#ff5a5a' : '#5ab8ff'; g.lineWidth = 4 * dpr; g.globalAlpha = 1 - (t - h.t) / 1.5; g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); g.globalAlpha = 1; }
   const rank = (p) => p.me ? 3 : p === S.sel ? 2 : p.src == 'player' ? 1 : 0; live.sort((A, B) => rank(A[0]) - rank(B[0]));
-  const rects = [], cand = [];
+  const rects = [], cand = [], items = [];
   for (const [p, q] of live) { const [sx, sy] = W2S(q.x, q.y); if (sx < -60 || sy < -60 || sx > c.width + 60 || sy > c.height + 60) continue;
-    const R = (p.me ? 19 : p === S.sel ? 19 : p.src == 'player' ? 15 : 10.5) * dpr; const h = hpAt(p.hp, t); const pct = h ? Math.max(0, Math.min(1, h[1] / h[2])) : null;
-    marker(g, sx, sy, R, p, q, pct, dpr, p === S.sel); rects.push([sx - R - 8 * dpr, sy - R - 8 * dpr, sx + R + 8 * dpr, sy + R + 8 * dpr]); if (rank(p) >= 1) cand.push([p, sx, sy, R]); }
+    const R = (p.me ? 19 : p === S.sel ? 19 : p.src == 'player' ? 15 : 10.5) * dpr; const h = hpAt(p.hp, t); items.push({ p, q, sx, sy, x: sx, y: sy, R, pct: h ? Math.max(0, Math.min(1, h[1] / h[2])) : null }); }
+  // keep stacked players readable: nudge lower-priority players off whoever is already drawn on top of them
+  const placed = [];
+  for (const it of items.slice().sort((A, B) => rank(B.p) - rank(A.p))) {
+    if (rank(it.p) >= 1 && !it.p.me) { const free = (x, y) => placed.every((o) => Math.hypot(x - o.x, y - o.y) >= (it.R + o.R) * 0.95);
+      if (!free(it.x, it.y)) for (let k = 0; k < 16; k++) { const ang = k * 0.9 + hash(it.p.label) % 6, dd = it.R * (1.9 + Math.floor(k / 8) * 0.9); const nx = it.sx + Math.cos(ang) * dd, ny = it.sy + Math.sin(ang) * dd; if (free(nx, ny)) { it.x = nx; it.y = ny; break; } } }
+    placed.push(it); }
+  S.screen = items;
+  for (const it of items) if (it.x !== it.sx || it.y !== it.sy) { g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5 * dpr; g.beginPath(); g.moveTo(it.sx, it.sy); g.lineTo(it.x, it.y); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(it.sx, it.sy, 2.5 * dpr, 0, 7); g.fill(); }
+  for (const it of items) { marker(g, it.x, it.y, it.R, it.p, it.q, it.pct, dpr, it.p === S.sel); rects.push([it.x - it.R - 8 * dpr, it.y - it.R - 8 * dpr, it.x + it.R + 8 * dpr, it.y + it.R + 8 * dpr]); if (rank(it.p) >= 1) cand.push([it.p, it.x, it.y, it.R]); }
   g.font = '600 ' + (12.5 * dpr) + 'px system-ui,sans-serif'; g.textBaseline = 'middle'; cand.sort((A, B) => rank(B[0]) - rank(A[0]));
   const hit = (r) => rects.some((o) => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]) || r[0] < 2 || r[1] < 2 || r[2] > c.width - 2 || r[3] > c.height - 2; let shown = 0;
   for (const [p, sx, sy, R] of cand) { if (shown >= 14 && !p.me && p !== S.sel) break; let txt = p.me ? 'You' : p.label; if (txt.length > 16) txt = txt.slice(0, 15) + '…'; const w = g.measureText(txt).width + 14 * dpr, h = 20 * dpr, off = R + 14 * dpr;
@@ -269,15 +277,15 @@ $('#zin').onclick = () => zoomBy(1.5); $('#zout').onclick = () => zoomBy(1 / 1.5
 $('#recenter').onclick = () => { if (!S.me) return; setFollow(!S.follow); if (S.follow) { const q = pos(S.me, S.t); if (q) { S.view.cx = q.x; S.view.cy = q.y; } } draw(); };
 // pointers: one finger/mouse pans, two fingers pinch, tap selects
 (() => { const c = $('#map'), pts = new Map(); let moved = false, pinch = null, start = null; const dpr = () => devicePixelRatio || 1; const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y); const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = false; start = { x: e.clientX, y: e.clientY, cx: S.view.cx, cy: S.view.cy }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: dist(a, b), sc: S.view.sc }; } });
+  c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = false; start = { x: e.clientX, y: e.clientY, cx: S.view.cx, cy: S.view.cy }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: dist(a, b), sc: S.view.sc }; } });
   c.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1 && start) { const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.abs(dx) + Math.abs(dy) > 6) { moved = true; setFollow(false); } if (moved) { S.view.cx = start.cx - dx * dpr() / S.view.sc; S.view.cy = start.cy - dy * dpr() / S.view.sc; draw(); } }
     else if (pts.size === 2 && pinch) { moved = true; const [a, b] = [...pts.values()], m = mid(a, b), r = c.getBoundingClientRect(); const ns = Math.min(0.2, Math.max(2e-4, pinch.sc * dist(a, b) / Math.max(1, pinch.d))); setFollow(false); zoomBy(ns / S.view.sc, (m.x - r.left) * dpr(), (m.y - r.top) * dpr()); } });
   const up = (e) => { if (pts.size === 1 && !moved && pts.has(e.pointerId)) clickMap(e); pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (pts.size === 1) { const [p] = [...pts.values()]; start = { x: p.x, y: p.y, cx: S.view.cx, cy: S.view.cy }; } };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = null; });
   c.addEventListener('wheel', (e) => { e.preventDefault(); const r = c.getBoundingClientRect(); zoomBy(Math.pow(1.0015, -e.deltaY), (e.clientX - r.left) * dpr(), (e.clientY - r.top) * dpr()); }, { passive: false }); })();
-function clickMap(e) { if (!S.d) return; const c = $('#map'), dpr = devicePixelRatio || 1, r = c.getBoundingClientRect(), mx = (e.clientX - r.left) * dpr, my = (e.clientY - r.top) * dpr; let best = null, bd = 24 * dpr;
-  for (const p of S.d.players) { const q = pos(p, S.t); if (!q) continue; const [sx, sy] = W2S(q.x, q.y); const dd = Math.hypot(sx - mx, sy - my); if (dd < bd) { bd = dd; best = p; } } if (best) select(best, false); else if (S.sel) select(S.sel, false); }
+function clickMap(e) { if (!S.d) return; const c = $('#map'), dpr = devicePixelRatio || 1, r = c.getBoundingClientRect(), mx = (e.clientX - r.left) * dpr, my = (e.clientY - r.top) * dpr; let best = null, bd = 1e9;
+  for (const it of S.screen || []) { const dd = Math.hypot(it.x - mx, it.y - my); if (dd <= it.R + 10 * dpr && dd < bd) { bd = dd; best = it.p; } } if (best) select(best, false); else if (S.sel) select(S.sel, false); }
 
 // ---------- timeline
 function timeline() {
@@ -301,7 +309,7 @@ function timeline() {
   g.beginPath(); g.arc(px, (top + bot) / 2, 8 * dpr, 0, 7); g.fillStyle = '#fff'; g.shadowColor = '#000a'; g.shadowBlur = 6 * dpr; g.fill(); g.shadowBlur = 0; g.lineWidth = 3 * dpr; g.strokeStyle = '#4dd2ff'; g.stroke();
 }
 (() => { const c = $('#tl'); let down = false; const go = (e) => { if (!S.d) return; const r = c.getBoundingClientRect(), pad = 14; seek(Math.max(0, Math.min(1, (e.clientX - r.left - pad) / (r.width - 2 * pad))) * S.d.duration); };
-  c.addEventListener('pointerdown', (e) => { down = true; c.setPointerCapture(e.pointerId); go(e); }); c.addEventListener('pointermove', (e) => { if (down) go(e); }); c.addEventListener('pointerup', () => down = false); c.addEventListener('pointercancel', () => down = false); })();
+  c.addEventListener('pointerdown', (e) => { down = true; try { c.setPointerCapture(e.pointerId); } catch {} go(e); }); c.addEventListener('pointermove', (e) => { if (down) go(e); }); c.addEventListener('pointerup', () => down = false); c.addEventListener('pointercancel', () => down = false); })();
 
 // ---------- clock / playback
 const v = $('#video');
