@@ -132,7 +132,7 @@ function openReplay(file){return new Promise(async res=>{$("#picker").style.disp
     else if(m.type==="done"){const d=JSON.parse(m.json);S.timing=m.timing;S.timing.wall=(performance.now()-t0)/1000;d.replay=file.name;
       // a pending video file picked before the replay
       if(!d.map)d.map=MAPS[d.level]?JSON.parse(JSON.stringify(MAPS[d.level])):null;
-      load(d);busy();console.log("decode seconds",JSON.stringify(S.timing));const pv=S.pendingVideo;S.pendingVideo=null;if(pv)setVideo(pv);res()}
+      load(d);busy();console.log("decode seconds",JSON.stringify(S.timing));const pv=S.pendingVideo;S.pendingVideo=null;if(pv)setVideo(pv);setTimeout(window.regSW,3000);res()}
     else if(m.type==="error"){busy();$("#picker").style.display="flex";$("#wnote").textContent="Could not decode: "+m.text;res()}};
   w.onerror=ev=>{busy();$("#picker").style.display="flex";$("#wnote").textContent="Decoder error: "+ev.message;res()};
   const buf=await file.arrayBuffer();w.postMessage({type:"decode",name:file.name,buf,me:localStorage.me||null},[buf])})}
@@ -327,5 +327,7 @@ v.addEventListener("error",()=>{const m=$("#vidmsg");if(!S.hasVideo)return;m.sty
   m.textContent=/\.mkv$/i.test(S.vname||"")?"This browser can't play the OBS .mkv recording. The map, HP, hits and log still work. To watch the video here it has to be an .mp4 (H.264).":"The video could not be loaded."});
 // ---------- start
 resize();
-if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+// offline cache: installed only after the first decode (or 60 s) so the big first download is not competing with it
+let swDone=false;window.regSW=()=>{if(swDone||!("serviceWorker" in navigator)||!location.protocol.startsWith("http"))return;swDone=true;navigator.serviceWorker.register("sw.js").catch(()=>{})};
+setTimeout(window.regSW,60000);
 </script></body></html>

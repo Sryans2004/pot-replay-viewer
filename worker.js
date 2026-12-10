@@ -17,7 +17,8 @@ function loadPy() {
       const parts = f.split('/'); let dir = '/app';
       try { fs.mkdir(dir); } catch (e) {}
       for (const p of parts.slice(0, -1)) { dir += '/' + p; try { fs.mkdir(dir); } catch (e) {} }
-      const txt = await (await fetch('py/' + f)).text();
+      let txt = null;
+      for (let k = 0; k < 4 && txt === null; k++) { try { txt = await (await fetch('py/' + f)).text(); } catch (e) { if (k === 3) throw e; await new Promise((r) => setTimeout(r, 400 * (k + 1))); } }
       fs.writeFile('/app/' + f, txt);
     }
     py.runPython('import sys; sys.path.insert(0, "/app")');
