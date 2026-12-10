@@ -152,7 +152,7 @@ function buildData() {
       "<div class=n><span class=d>Dealt " + n(f.damage_dealt) + "</span><span class=t>Took " + n(f.damage_taken) + '</span>' + (f.kills ? '<span>Defeated ' + f.kills + '</span>' : '') + (f.deaths ? '<span>You fell</span>' : '') + '</div></button>'; }).join('');
   const kills = (d.kills || []).map((k) => "<button class=fight data-s=" + k.t + "><div class=h><span>" + esc(k.name || 'Wild dino') + "</span><em>" + fmt(k.t) + "</em></div><div class=s>" + esc(k.species) + (k.character ? ' · ' + esc(k.character) : '') + '</div></button>').join('');
   const by = (d.killed_by || []).map((k) => "<button class=fight data-s=" + k.t + "><div class=h><span>" + esc(k.name || 'Wild dino') + "</span><em>" + fmt(k.t) + "</em></div><div class=s>" + esc(k.species) + '</div></button>').join('');
-  $('#pData').innerHTML = "<div class=card id=dYou></div><div class=card id=dSel hidden></div>" +
+  $('#pData').innerHTML = "<div class=dtop><div class=card id=dYou></div><div class=card id=dSel hidden></div></div>" +
     "<div class=grid6><div class='tile dealt'><b>" + n(T.dealt) + "</b><span>Damage dealt</span></div><div class='tile dealt'><b>" + (T.hits_dealt || 0) + "</b><span>Hits landed</span></div><div class=tile><b>" + (T.kills || 0) + "</b><span>Defeated</span></div>" +
     "<div class='tile taken'><b>" + n(T.taken) + "</b><span>Damage taken</span></div><div class='tile taken'><b>" + (T.hits_taken || 0) + "</b><span>Hits taken</span></div><div class=tile><b>" + (T.deaths || 0) + "</b><span>Times you fell</span></div></div>" +
     "<div class=sub style='margin:-2px 2px 8px'>Totals for the whole replay.</div><h2 class=sec>Your health, 45 s either side</h2><canvas id=hpwin></canvas>" +
@@ -172,9 +172,15 @@ function card(p, t, title) {
     (pct != null ? "<div class=hpbar><i style='width:" + (100 * Math.max(0, Math.min(1, pct))).toFixed(1) + '%;background:' + hpCol(pct) + "'></i></div><div class=sub>Health " + Math.round(hp[1]) + ' / ' + Math.round(hp[2]) + ' (' + Math.round(pct * 100) + '%)</div>' : "<div class=sub style='margin-top:6px'>Health unknown: too far away to be recorded.</div>") +
     "<div class=sub style='margin-top:8px'>Buffs and debuffs now</div><div class=chips style='margin-top:4px'>" + chipHtml(chipsFor(p.ids || [p.id], t)) + '</div>';
 }
+function youCompact(t) {
+  const p = S.me, hp = hpAt(p.hp, t), pct = hp ? hp[1] / hp[2] : null;
+  return "<div class=yrow><span class=bd style='--c:" + colorOf(p) + "'>" + PotIcons.iconSvg(p.species, colorOf(p)) + "</span><div class=ym><div class=n><b>You</b> · " + esc(p.player || '') + "</div><div class=ysub><span>" + esc(p.species) + (p.growth != null ? ' · ' + Math.round(p.growth * 100) + '%' : '') + "</span>" +
+    "<div class=hpbar><i style='width:" + (pct != null ? (100 * Math.max(0, Math.min(1, pct))).toFixed(1) : 0) + '%;background:' + (pct != null ? hpCol(pct) : '#333') + "'></i></div>" + "<div class=chips>" + chipHtml(chipsFor(p.ids || [p.id], t)) + "</div>" + (S.d.loadout.length ? "<details class='sub loadl'><summary>Loadout (" + S.d.loadout.length + ")</summary>" + esc(S.d.loadout.map(nice).join(', ')) + '</details>' : '') + "</div></div>" +
+    "<div class=yp>" + (pct != null ? Math.round(pct * 100) + '%' : '–') + "</div></div>";
+}
 function sideCards() {
   if (!S.d) return; const t = S.t; if (!$('#dYou')) return;
-  if (S.me) { const h = card(S.me, t, 'You') + (S.d.loadout.length ? "<div class=sub style='margin-top:10px'>Loadout: " + esc(S.d.loadout.map(nice).join(', ')) + '</div>' : ''); if (h !== S.lastYou) { $('#dYou').innerHTML = h; S.lastYou = h; } } else $('#dYou').hidden = true;
+  if (S.me) { const h = (!DESK() ? youCompact(t) : card(S.me, t, 'You')) + (DESK() && S.d.loadout.length ? "<div class=sub style='margin-top:10px'>Loadout: " + esc(S.d.loadout.map(nice).join(', ')) + '</div>' : ''); if (h !== S.lastYou) { $('#dYou').innerHTML = h; S.lastYou = h; } } else $('#dYou').hidden = true;
   const sc = $('#dSel'); if (S.sel && !S.sel.me) { sc.hidden = false; const h = card(S.sel, t, 'Selected dino'); if (h !== S.lastSel) { sc.innerHTML = h; S.lastSel = h; } } else { sc.hidden = true; S.lastSel = null; }
 }
 function hpWindow() {
@@ -193,14 +199,24 @@ function hpWindow() {
 function renderPlayers() {
   if (!S.d) return; const f = $('#pfilter').value.toLowerCase(); const ps = S.d.players.filter((p) => !f || (p.label + ' ' + p.species).toLowerCase().includes(f));
   const row = (p) => "<div class='pl" + (S.sel === p ? ' sel' : '') + "' data-id=" + p.id + "><span class=bd style='--c:" + colorOf(p) + "'>" + PotIcons.iconSvg(p.species, colorOf(p)) + "</span><span class=m><div class=n>" + esc(p.label) + (p.me ? ' (you)' : '') + "</div><div class=s>" + esc(p.species) + (p.growth != null ? ' · ' + Math.round(p.growth * 100) + '% grown' : '') + "</div></span><span class=h data-h=" + p.id + '></span></div>';
-  const me = ps.filter((p) => p.me), pl = ps.filter((p) => p.src == 'player'), npc = ps.filter((p) => p.src == 'npc');
-  $('#plist').innerHTML = (me.length ? "<div class=grp>You</div>" + me.map(row).join('') : '') + (pl.length ? "<div class=grp>Players (" + pl.length + ")</div>" + pl.map(row).join('') : '') +
-    (npc.length ? "<details class=grp2" + (f ? ' open' : '') + "><summary>Wild dinos (" + npc.length + ") ▾</summary>" + npc.map(row).join('') + '</details>' : '');
-  for (const el of $$('#plist .pl')) el.onclick = () => select(S.d.players.find((p) => p.id == el.dataset.id), true); S.hpStamp = 0;
+  const me = ps.filter((p) => p.me), rest = ps.filter((p) => !p.me);
+  const near = rest.filter((p) => pos(p, S.t)), far = rest.filter((p) => !pos(p, S.t));
+  const dist = (p) => { const q = pos(p, S.t), m = S.me && pos(S.me, S.t); return q && m ? Math.hypot(q.x - m.x, q.y - m.y) : 1e12; };
+  near.sort((a, b) => dist(a) - dist(b));
+  const head = "<div class=plistHead><span>" + (near.length ? 'Near you (' + near.length + ')' : 'Nobody near you right now') + "</span><button id=psearchBtn aria-label=Search>⌕ Search</button></div>";
+  $('#plist').innerHTML = (me.length ? me.map(row).join('') : '') + (f ? '' : head) + near.map(row).join('') +
+    (far.length ? "<details class=grp2 id=others" + (S.showOthers || f ? ' open' : '') + "><summary class=more>" + far.length + " other" + (far.length == 1 ? '' : 's') + " out of range ▾</summary>" + far.map(row).join('') + '</details>' : '');
+  for (const el of $$('#plist .pl')) el.onclick = () => select(S.d.players.find((p) => p.id == el.dataset.id), true);
+  const sb = $('#psearchBtn'); if (sb) sb.onclick = () => { $('#psearch').hidden = false; $('#pfilter').focus(); };
+  const od = $('#others'); if (od) od.ontoggle = () => { S.showOthers = od.open; };
+  S.hpStamp = 0; S.nearKey = near.map((p) => p.id).join(',') + '|' + far.length;
 }
+$('#psearchX').onclick = () => { $('#pfilter').value = ''; $('#psearch').hidden = true; renderPlayers(); };
 $('#pfilter').oninput = renderPlayers;
 function updateHpTexts() { const now = performance.now(); if (now - (S.hpStamp || 0) < 400) return; S.hpStamp = now;
-  for (const el of $$('#plist .h')) { const p = S.d.players[S.d.players.findIndex((x) => String(x.id) === el.dataset.h)]; const q = p && pos(p, S.t); const h = q && hpAt(p.hp, S.t); el.textContent = h ? Math.round(100 * h[1] / h[2]) + '%' : (q ? '' : 'out of range'); el.style.color = h ? hpCol(h[1] / h[2]) : ''; el.parentElement.classList.toggle('off', !q); } }
+  for (const el of $$('#plist .h')) { const p = S.d.players[S.d.players.findIndex((x) => String(x.id) === el.dataset.h)]; const q = p && pos(p, S.t); const h = q && hpAt(p.hp, S.t); el.textContent = h ? Math.round(100 * h[1] / h[2]) + '%' : (q ? '' : 'out of range'); el.style.color = h ? hpCol(h[1] / h[2]) : ''; el.parentElement.classList.toggle('off', !q); }
+  if (DESK() || $('#app').dataset.tab === 'players') { const near = S.d.players.filter((p) => !p.me && pos(p, S.t)).map((p) => p.id).join(',') + '|' + S.d.players.filter((p) => !p.me && !pos(p, S.t)).length; if (near !== S.nearKey) renderPlayers(); }
+}
 function select(p, center) {
   S.sel = (S.sel === p) ? null : p;
   if (S.sel && center) { const q = pos(S.sel, S.t) || (S.sel.track[0] && { x: S.sel.track[0][1], y: S.sel.track[0][2] }); if (q) { S.view.cx = q.x; S.view.cy = q.y; setFollow(false); } if (!pos(S.sel, S.t) && S.sel.track.length) seek(S.sel.track[0][0]); if (!DESK()) setTab('data'); }
@@ -351,7 +367,20 @@ function showAbout() { closeMenu(); const t = ['theropod', 'spino', 'raptor', 's
 $('#mAbout').onclick = $('#wAbout').onclick = showAbout; $('#aClose').onclick = () => $('#about').hidden = true;
 $('#logo').innerHTML = $('#wlogo').innerHTML = PotIcons.iconSvg('Tyrannosaurus', 'currentColor');
 $('#welcome').hidden = false; resize();
-// offline cache: installed only after the first decode (or 60 s) so the big first download is not competing with it
-let swDone = false; window.regSW = () => { if (swDone || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return; swDone = true; navigator.serviceWorker.register('sw.js').catch(() => {}); };
-setTimeout(window.regSW, 60000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!S.d && !S.reloaded) { S.reloaded = true; location.reload(); } });
+// Build label + self-update. The service worker is registered right away (it no longer competes with the decoder: the page itself is network-first).
+const BUILD = '2026.12.10-5';
+$('#buildLbl').textContent = BUILD;
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing || sessionStorage.getItem('swReload') === BUILD) return;
+    refreshing = true; sessionStorage.setItem('swReload', BUILD);
+    // a new version took over: reload once, unless a replay is open (then it applies on the next open)
+    if (!S.d) location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    check(); setInterval(check, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }).catch(() => {});
+}
