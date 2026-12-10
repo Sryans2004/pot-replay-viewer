@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PoT Replay Viewer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14161a"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#14161a;--panel:#1c1f25;--line:#2c3038;--txt:#d8dce3;--dim:#8a919c;--me:#ff4d4d;--pl:#ffb020;--npc:#9aa3ad;--sel:#4dd2ff;--good:#3ddc84;--bad:#ff5a5a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.35 system-ui,Segoe UI,sans-serif}
+#app{display:grid;grid-template-columns:250px 1fr 400px;grid-template-rows:40px 1fr 118px;height:100vh}
+header{grid-column:1/4;display:flex;align-items:center;gap:10px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+header b{font-size:14px}header .sp{flex:1}button,select,input{background:#262a32;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font:inherit}
+button:hover{border-color:#4a5260;cursor:pointer}
+#left{overflow:auto;border-right:1px solid var(--line);background:var(--panel)}#left input{width:calc(100% - 16px);margin:8px}
+.pl{display:flex;gap:6px;align-items:center;padding:3px 8px;cursor:pointer;white-space:nowrap}.pl:hover{background:#262a32}.pl.sel{background:#16384a}
+.pl .d{width:9px;height:9px;border-radius:50%;flex:none}.pl .n{overflow:hidden;text-overflow:ellipsis;flex:1}.pl .s{color:var(--dim);font-size:11px}.pl.gone{opacity:.4}
+.grp{padding:6px 8px 2px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+#mapwrap{position:relative;overflow:hidden}#map{width:100%;height:100%;display:block;cursor:grab}
+#maphud{position:absolute;left:8px;top:8px;background:#000a;padding:4px 8px;border-radius:4px;font-size:12px;pointer-events:none}
+#right{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--panel);min-height:0}
+#video{width:100%;background:#000;display:none;max-height:240px}
+#vbar{display:none;gap:6px;align-items:center;padding:4px 8px;font-size:12px;color:var(--dim);border-bottom:1px solid var(--line)}
+.card{padding:8px;border-bottom:1px solid var(--line)}.card h3{margin:0 0 4px;font-size:13px}
+.hpbar{height:10px;background:#333;border-radius:3px;overflow:hidden;margin:4px 0}.hpbar i{display:block;height:100%;background:var(--good)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;min-height:20px}.chip{padding:1px 6px;border-radius:10px;font-size:11px;background:#2a3140}
+.chip.debuff{background:#4a2026;color:#ffb3b8}.chip.buff{background:#1e4030;color:#a6f0c6}
+#hpwin{width:100%;height:90px;display:block}
+#logtools{display:flex;gap:8px;padding:4px 8px;font-size:12px;color:var(--dim);border-bottom:1px solid var(--line);flex-wrap:wrap}
+#log{flex:1;overflow:auto;min-height:0;font-size:12px}.ev{display:flex;gap:6px;padding:2px 8px;cursor:pointer}.ev:hover{background:#262a32}
+.ev .t{color:var(--dim);font-variant-numeric:tabular-nums;width:46px;flex:none}.ev.now{background:#1d2b3a}
+.ev.taken .x{color:#ff8a8a}.ev.dealt .x{color:#8ad0ff}.ev.call .x{color:#e7c56a}.ev.fx .x{color:#b9a6ff}.ev.play .x{color:var(--dim)}.ev.kill .x{color:#fff;font-weight:600}
+footer{grid-column:1/4;border-top:1px solid var(--line);background:var(--panel);display:grid;grid-template-columns:250px 1fr;min-height:0}
+#ctl{display:flex;flex-direction:column;gap:6px;padding:8px}#ctl .row{display:flex;gap:6px;align-items:center}#clock{font-size:18px;font-variant-numeric:tabular-nums}
+#tl{width:100%;height:100%;display:block;cursor:pointer}
+#picker{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;z-index:9}
+#picker .box{background:var(--panel);border:1px solid var(--line);border-radius:6px;width:min(900px,95vw);max-height:85vh;display:flex;flex-direction:column}
+#picker .top{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--line)}#picker .top input{flex:1}
+#welcome{padding:16px;overflow:auto}#welcome p{margin:10px 0}.dim{color:var(--dim);font-size:12px}button.big{font-size:17px;padding:14px 18px;width:100%;background:#1d4a66;border-color:#2d6a90}#picker .top b{font-size:15px}
+#plist{overflow:auto}#plist table{width:100%;border-collapse:collapse}#plist td,#plist th{padding:5px 10px;text-align:left;border-bottom:1px solid #23262d}
+#plist tr.r:hover{background:#262a32;cursor:pointer}#plist th{color:var(--dim);font-weight:500;position:sticky;top:0;background:var(--panel)}
+#busy{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000a;z-index:10;font-size:16px}
+
+#tabs{display:none}
+#touch{display:none}
+#phone{position:relative}
+#phoneBox{display:none;position:absolute;right:0;top:34px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;z-index:8;text-align:center;width:240px}
+#phoneBox img{width:200px;height:200px;background:#fff;border-radius:4px}
+#phoneBox code{display:block;margin-top:6px;font-size:14px;user-select:all}
+#vidmsg{display:none;padding:8px;color:#ffd28a;font-size:12px}
+@media (max-width:1000px){
+  #app{display:flex;flex-direction:column;height:100dvh}
+  header{flex:none;gap:6px;padding:0 6px}header b{display:none}
+  #title{flex:1;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #openFile{display:none}
+  header{order:0}#mapwrap{order:1}#tabs{order:2}#left,#right{order:3}footer{order:4}
+  #mapwrap{flex:1 1 0;min-height:0}
+  #tabs{display:flex;flex:none;height:38px;background:var(--panel);border-top:1px solid var(--line)}
+  #tabs button{flex:1;border:0;border-radius:0;background:none;color:var(--dim);font-size:14px;border-bottom:3px solid transparent}
+  #tabs button.on{color:var(--txt);border-bottom-color:var(--sel)}
+  #left,#right{display:none;flex:0 0 36%;min-height:0;border:0;border-top:1px solid var(--line)}
+  #app[data-tab=players] #left{display:block}
+  #app[data-tab=data] #right,#app[data-tab=log] #right,#app[data-tab=video] #right{display:flex}
+  #app[data-tab=data] #logtools,#app[data-tab=data] #log,#app[data-tab=data] #video,#app[data-tab=data] #vbar,#app[data-tab=data] #vidmsg{display:none!important}
+  #app[data-tab=log] #video,#app[data-tab=log] #vbar,#app[data-tab=log] #vidmsg,#app[data-tab=log] .card,#app[data-tab=log] #hpwin{display:none!important}
+  #app[data-tab=video] .card,#app[data-tab=video] #hpwin,#app[data-tab=video] #logtools,#app[data-tab=video] #log{display:none!important}
+  #app[data-tab=video] #video{max-height:none;flex:1;min-height:0;object-fit:contain}
+  footer{flex:none;display:flex;flex-direction:column;height:170px}
+  #ctl{flex:none;flex-direction:row;flex-wrap:wrap;align-items:center;padding:4px 6px;gap:6px}
+  #ctl .keys{display:none}
+  #touch{display:flex;gap:6px}
+  #ctl button,#ctl select{min-height:38px;min-width:42px;font-size:16px;padding:4px 8px}
+  #tl{flex:1;min-height:0;touch-action:none}
+  #map{touch-action:none}
+  .pl{padding:8px}.ev{padding:7px 8px;font-size:13px}
+  #picker .box{width:100vw;max-height:100dvh;height:100dvh;border-radius:0}
+  #plist td,#plist th{padding:9px 8px}
+}
+@media (max-width:1000px) and (max-height:500px){
+  #left,#right{flex-basis:42%}#mapwrap{min-height:70px}
+  footer{height:120px}
+  #ctl button,#ctl select{min-height:32px}
+}
+</style></head><body>
+<div id="app">
+<header><b>PoT Replay Viewer</b><span id="title" style="color:var(--dim)"></span><span class="sp"></span>
+<input type="file" id="fReplay" accept=".replay,application/octet-stream" hidden><input type="file" id="fVideo" accept="video/*,.mkv,.mp4" hidden><input type="file" id="fMap" accept="image/*" hidden>
+<button id="bReplay">Replay</button><button id="bVideo">Video</button><button id="bMap">Map</button></header>
+<nav id="tabs"><button data-tab="players">Players</button><button data-tab="data">Data</button><button data-tab="log">Log</button><button data-tab="video">Video</button></nav>
+<aside id="left"><input id="pfilter" placeholder="filter players"><div id="plist2"></div></aside>
+<main id="mapwrap"><canvas id="map"></canvas><div id="maphud"></div></main>
+<section id="right">
+<video id="video" preload="auto" playsinline muted></video><div id="vidmsg"></div>
+<div id="vbar">sync <button id="offm">-0.1</button><span id="offv"></span><button id="offp">+0.1</button><label><input type="checkbox" id="vmute" checked> mute</label><span id="vnote"></span></div>
+<div class="card" id="mecard"></div>
+<div class="card" id="selcard" style="display:none"></div>
+<canvas id="hpwin"></canvas>
+<div id="logtools"><label><input type="checkbox" data-k="hit" checked> hits</label><label><input type="checkbox" data-k="call" checked> calls</label>
+<label><input type="checkbox" data-k="fx" checked> buffs/debuffs</label><label><input type="checkbox" data-k="play"> abilities</label><label><input type="checkbox" id="follow" checked> follow</label></div>
+<div id="log"></div></section>
+<footer><div id="ctl"><div class="row"><button id="play">▶</button><span id="clock">0:00</span></div>
+<div class="row"><select id="speed"><option>0.5</option><option selected>1</option><option>2</option><option>4</option><option>8</option></select>
+<button id="prevf" title="previous fight">◀ fight</button><button id="nextf" title="next fight">fight ▶</button></div>
+<div class="row" id="touch"><button id="back5" title="back 5 s">−5s</button><button id="fwd5" title="forward 5 s">+5s</button><button id="followBtn" title="follow me on the map">◎ me</button></div>
+<div class="row keys" style="color:var(--dim);font-size:11px">space play · ←/→ 5 s · F follow me</div></div>
+<canvas id="tl"></canvas></footer></div>
+<div id="picker"><div class="box"><div class="top"><b style="flex:1;font-size:15px">PoT Replay Viewer</b><button id="closePicker">close</button></div>
+<div id="welcome"><p>Pick one Path of Titans <b>.replay</b> file. It is decoded <b>on this device</b>, nothing is uploaded.</p>
+<button class="big" id="wReplay">Open a .replay file</button>
+<p class="dim">Replays live in <code>%LOCALAPPDATA%\PathOfTitans\Saved\Demos</code> on the PC. Optional afterwards: add the OBS video (Video) and the Gondwa map image (Map, asked once, then remembered on this device).</p>
+<p class="dim" id="wnote"></p></div></div></div>
+<div id="busy"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const S={d:null,t:0,playing:false,speed:1,sel:null,follow:true,view:{cx:0,cy:0,sc:0.002},mapImg:null,events:[],offset:0,hasVideo:false};
+const fmt=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=Math.floor(t%60);return m+":"+String(s).padStart(2,"0")};
+const nice=s=>(s||"").replace(/^GE_/,"").replace(/_C$/,"").replace(/^(Debuff|Buff|GameplayCue)\./,"").replace(/_/g," ");
+const NOISE=/^Immunity\.|StaminaRecoveryBlocked|SprintBlocked|Cost|LocalDelay|EndDelay|Charge\.|_Turn_C|InCombat|^GE_.*(Debuff|Effect)_?C?$/;
+const isDebuff=e=>/Debuff|Bleed|Fracture|Venom|Toxin|Paralys|Dazed|Deaf|Mud/i.test(e.effect||"");
+function bs(a,t,key){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;(key(a[m])<=t)?lo=m+1:hi=m}return lo-1}
+
+// ---------- loading
+function busy(h){$("#busy").style.display=h?"flex":"none";$("#busy").innerHTML=h||""}
+const showPicker=()=>{$("#picker").style.display="flex"};
+$("#closePicker").onclick=()=>{if(S.d)$("#picker").style.display="none"};
+$("#bReplay").onclick=$("#wReplay").onclick=()=>$("#fReplay").click();
+$("#bVideo").onclick=()=>$("#fVideo").click();$("#bMap").onclick=()=>$("#fMap").click();
+let worker=null;const WARM=()=>{if(!worker){worker=new Worker("worker.js");}return worker};
+try{WARM().postMessage({type:"warm"})}catch(e){$("#wnote").textContent="This browser can't run the decoder: "+e.message}
+$("#fReplay").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)openReplay(f)};
+function openReplay(file){return new Promise(async res=>{$("#picker").style.display="none";busy("Decoding "+file.name+"…<br><small id='bs'>reading…</small><br><small>on this device, nothing is uploaded</small>");
+  const w=WARM();const t0=performance.now();
+  w.onmessage=ev=>{const m=ev.data;if(m.type==="status"){const b=$("#bs");if(b)b.textContent=m.text}
+    else if(m.type==="done"){const d=JSON.parse(m.json);S.timing=m.timing;S.timing.wall=(performance.now()-t0)/1000;d.replay=file.name;
+      // a pending video file picked before the replay
+      if(!d.map)d.map=MAPS[d.level]?JSON.parse(JSON.stringify(MAPS[d.level])):null;
+      load(d);busy();console.log("decode seconds",JSON.stringify(S.timing));const pv=S.pendingVideo;S.pendingVideo=null;if(pv)setVideo(pv);res()}
+    else if(m.type==="error"){busy();$("#picker").style.display="flex";$("#wnote").textContent="Could not decode: "+m.text;res()}};
+  w.onerror=ev=>{busy();$("#picker").style.display="flex";$("#wnote").textContent="Decoder error: "+ev.message;res()};
+  const buf=await file.arrayBuffer();w.postMessage({type:"decode",name:file.name,buf,me:localStorage.me||null},[buf])})}
+// built-in map geometry (the image itself is NOT shipped: you load it once, it is kept in this browser)
+const MAPS={Island:{name:"Gondwa",level:"Island",image:"Island.jpg",world_bounds:{min_x:-403046.4,max_x:403046.4,min_y:-403046.4,max_y:403046.4}}};
+const idb=(mode,fn)=>new Promise((ok,no)=>{const q=indexedDB.open("potviewer",1);q.onupgradeneeded=()=>q.result.createObjectStore("kv");
+  q.onerror=()=>no(q.error);q.onsuccess=()=>{const tx=q.result.transaction("kv",mode),st=tx.objectStore("kv"),r=fn(st);tx.oncomplete=()=>ok(r.result);tx.onerror=()=>no(tx.error)}});
+async function loadMapImage(level){try{const b=await idb("readonly",st=>st.get("map:"+level));if(!b)return null;const im=new Image();im.src=URL.createObjectURL(b);await im.decode();return im}catch{return null}}
+$("#fMap").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const level=(S.d&&S.d.map&&S.d.level)||"Island";busy("Saving map image…");
+  try{let bmp;try{bmp=await createImageBitmap(f,{resizeWidth:4096,resizeQuality:"high"})}catch{bmp=await createImageBitmap(f)}
+    const sc=Math.min(1,4096/Math.max(bmp.width,bmp.height));const c=document.createElement("canvas");c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+    c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,"image/jpeg",0.88));
+    await idb("readwrite",st=>st.put(blob,"map:"+level));S.mapImg=await loadMapImage(level);draw()}catch(er){alert("Could not use that image: "+er.message)}finally{busy()}};
+// video: picked from this device, played from a local object URL (never uploaded)
+const STAMP=/(\d{4})[-.](\d\d)[-.](\d\d)[ _-](\d\d)[-.](\d\d)[-.](\d\d)/;
+const stampSec=n=>{const m=STAMP.exec(n||"");return m?new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime()/1000:null};
+$("#fVideo").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)setVideo(f)};
+function setVideo(f){if(!S.d){S.pendingVideo=f;return}S.pendingVideo=null;const v=$("#video");if(S.vurl)URL.revokeObjectURL(S.vurl);S.vurl=URL.createObjectURL(f);v.src=S.vurl;
+  const rs=stampSec(S.d.replay),vs=stampSec(f.name);let off=null,how="";
+  if(rs!=null&&vs!=null){off=rs-vs;how="file-name times, about ±1 s"}
+  const k="off:"+S.d.replay+"|"+f.name;S.hasVideo=true;S.vname=f.name;
+  S.offset=localStorage[k]!=null?+localStorage[k]:(off!=null?off:0);S.offKey=k;
+  v.style.display="block";$("#vbar").style.display="flex";$("#vnote").textContent=f.name+(how?" ("+how+")":" (no time in its name: set the sync with the buttons)");
+  v.muted=$("#vmute").checked;$("#vidmsg").style.display="none";showOff();seek(S.t);setTab("video")}
+function load(d){
+  S.d=d;S.t=0;S.sel=null;
+  const me=d.players.find(p=>p.me);S.me=me;
+  for(const p of d.players){p.label=p.player||(p.character?p.character:"")||p.species;p.src=p.me?"me":(p.player?"player":"npc")}
+  $("#title").textContent=" — "+d.replay.replace(/\.replay$/,"")+(d.me?"  ·  "+d.me:"");
+  // map
+  S.mapImg=null;const m=d.map;
+  if(m&&m.level)loadMapImage(m.level).then(im=>{S.mapImg=im;draw();$("#bMap").style.outline=im?"":"2px solid var(--pl)"});else $("#bMap").style.outline=""
+  const pts=d.players.flatMap(p=>p.track);if(pts.length){const xs=pts.map(q=>q[1]),ys=pts.map(q=>q[2]);S.view.cx=(Math.min(...xs)+Math.max(...xs))/2;S.view.cy=(Math.min(...ys)+Math.max(...ys))/2;
+    const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),20000);const c=$("#map");S.view.sc=Math.min(c.clientWidth,c.clientHeight)/(span*1.2)}
+  const v=$("#video");S.hasVideo=false;S.offset=0;S.offKey=null;v.style.display="none";$("#vbar").style.display="none";v.removeAttribute("src");v.load();
+  showOff();buildEvents();renderPlayers();seek(firstFight());resize();
+}
+const firstFight=()=>S.d.fights.length?Math.max(0,S.d.fights[0].start-5):0;
+function showOff(){$("#offv").textContent=S.offset.toFixed(2)+" s"}
+function nudge(x){S.offset+=x;if(S.offKey)localStorage[S.offKey]=S.offset.toFixed(2);showOff();seek(S.t)}
+$("#offm").onclick=()=>nudge(-0.1);$("#offp").onclick=()=>nudge(0.1);$("#vmute").onchange=e=>$("#video").muted=e.target.checked;
+
+// ---------- events
+function buildEvents(){const d=S.d,E=[];
+  for(const h of d.hits){const who=(h.name||h.species)?((h.name?h.name+" ":"")+"("+(h.species||"?")+")"):h.source;
+    E.push({t:h.t,k:"hit",c:h.kind+(h.killed?" kill":""),x:(h.kind=="taken"?"took "+h.dmg+" from ":"hit "+who+" for "+h.dmg).replace(/from $/,"from "+who)+(h.killed?(h.kind=="taken"?" — you died":" — KILL"):""),name:h.name})}
+  for(const c of d.calls)E.push({t:c.t,k:"call",c:"call",x:(c.role=="recorder"?"you":(c.player||"NPC")+" ("+c.species+")")+": "+nice(c.call),guid:c.guid});
+  for(const e of d.effects)if(e.role=="recorder"&&!NOISE.test(e.effect))E.push({t:e.start,k:"fx",c:"fx",x:(isDebuff(e)?"▼ ":"▲ ")+nice(e.effect)+(e.end!=null?" ("+(e.end-e.start).toFixed(0)+" s)":"")+(e.source_species?" from "+(e.source_player||"")+" "+e.source_species:"")});
+  for(const p of d.plays)E.push({t:p.t,k:"play",c:"play",x:(p.player||"NPC")+" ("+p.species+"): "+p.ability.replace(/^AM_/,""),name:p.player});
+  E.sort((a,b)=>a.t-b.t);S.events=E;renderLog()}
+function renderLog(){const on=new Set([...document.querySelectorAll("#logtools input[data-k]")].filter(i=>i.checked).map(i=>i.dataset.k));
+  const meName=S.d.me,selName=S.sel&&S.sel.player;
+  S.shown=S.events.filter(e=>on.has(e.k)&&(e.k!="play"||e.name==meName||(selName&&e.name==selName)));
+  $("#log").innerHTML=S.shown.map((e,i)=>"<div class='ev "+e.c+"' data-i="+i+"><span class=t>"+fmt(e.t)+"</span><span class=x>"+e.x.replace(/</g,"&lt;")+"</span></div>").join("");
+  for(const el of $("#log").children)el.onclick=()=>seek(S.shown[+el.dataset.i].t-2);S.lastNow=-1}
+for(const i of document.querySelectorAll("#logtools input[data-k]"))i.onchange=renderLog;
+$("#follow").onchange=e=>S.follow=e.target.checked;
+
+// ---------- players
+function renderPlayers(){const f=$("#pfilter").value.toLowerCase();const ps=S.d.players.filter(p=>!f||(p.label+" "+p.species).toLowerCase().includes(f));
+  const groups=[["You",ps.filter(p=>p.me)],["Players",ps.filter(p=>p.src=="player")],["NPC dinos",ps.filter(p=>p.src=="npc")]];
+  $("#plist2").innerHTML=groups.filter(g=>g[1].length).map(([n,a])=>"<div class=grp>"+n+" ("+a.length+")</div>"+a.map(p=>
+   "<div class='pl"+(S.sel===p?" sel":"")+"' data-id="+p.id+"><span class=d style='background:"+col(p)+"'></span><span class=n>"+p.label+"</span><span class=s>"+p.species+(p.growth!=null?" "+Math.round(p.growth*100)+"%":"")+"</span></div>").join("")).join("");
+  for(const el of document.querySelectorAll("#plist2 .pl"))el.onclick=()=>select(S.d.players.find(p=>p.id==el.dataset.id),true)}
+$("#pfilter").oninput=renderPlayers;
+function select(p,center){S.sel=(S.sel===p)?null:p;if(S.sel&&center){const q=pos(S.sel,S.t)||(S.sel.track[0]&&{x:S.sel.track[0][1],y:S.sel.track[0][2]});if(q){S.view.cx=q.x;S.view.cy=q.y;S.follow=false;$("#follow").checked=false}
+  if(!pos(S.sel,S.t)&&S.sel.track.length)seek(S.sel.track[0][0])}renderPlayers();renderLog();draw()}
+const col=p=>p===S.sel?"var(--sel)":p.me?"var(--me)":p.player?"var(--pl)":"var(--npc)";
+const colRaw=p=>p===S.sel?"#4dd2ff":p.me?"#ff4d4d":p.player?"#ffb020":"#9aa3ad";
+function pos(p,t){const a=p.track;if(!a.length||t<a[0][0]-0.1||t>a[a.length-1][0]+0.5)return null;let i=bs(a,t,q=>q[0]);if(i<0)i=0;const A=a[i],B=a[Math.min(i+1,a.length-1)];
+  if(B[0]-A[0]>3&&t>A[0]+1.5)return null;const f=B[0]>A[0]?Math.min(1,(t-A[0])/(B[0]-A[0])):0;return{x:A[1]+(B[1]-A[1])*f,y:A[2]+(B[2]-A[2])*f,yaw:A[4]}}
+function hpAt(series,t){if(!series||!series.length)return null;const i=bs(series,t,r=>r[0]);return i<0?null:series[i]}
+
+// ---------- map
+const W2S=(x,y)=>{const c=$("#map");return[(x-S.view.cx)*S.view.sc+c.width/2,(y-S.view.cy)*S.view.sc+c.height/2]};
+function draw(){if(!S.d)return;const c=$("#map"),g=c.getContext("2d"),d=S.d;g.fillStyle="#0f1418";g.fillRect(0,0,c.width,c.height);
+  const b=d.map&&d.map.world_bounds;
+  if(S.mapImg&&b){const[x0,y0]=W2S(b.min_x,b.min_y),[x1,y1]=W2S(b.max_x,b.max_y);g.imageSmoothingEnabled=true;g.drawImage(S.mapImg,x0,y0,x1-x0,y1-y0)}
+  else{g.strokeStyle="#ffffff14";g.lineWidth=1;const step=Math.pow(10,Math.ceil(Math.log10(80/S.view.sc)));const xa=S.view.cx-c.width/2/S.view.sc,ya=S.view.cy-c.height/2/S.view.sc;
+    for(let x=Math.floor(xa/step)*step;x<xa+c.width/S.view.sc;x+=step){const[sx]=W2S(x,0);g.beginPath();g.moveTo(sx,0);g.lineTo(sx,c.height);g.stroke()}
+    for(let y=Math.floor(ya/step)*step;y<ya+c.height/S.view.sc;y+=step){const[,sy]=W2S(0,y);g.beginPath();g.moveTo(0,sy);g.lineTo(c.width,sy);g.stroke()}}
+  const t=S.t,dpr=devicePixelRatio||1;
+  if(S.follow&&S.me){const q=pos(S.me,t);if(q){S.view.cx=q.x;S.view.cy=q.y}}
+  const live=[];
+  for(const p of d.players){const q=pos(p,t);if(!q)continue;live.push([p,q]);
+    // trail: last 10 s
+    const a=p.track;let i=bs(a,t,r=>r[0]);g.strokeStyle=colRaw(p)+"88";g.lineWidth=2*dpr;g.beginPath();let first=true;
+    for(let j=Math.max(0,i-20);j<=i;j++){if(a[j][0]<t-10)continue;const[sx,sy]=W2S(a[j][1],a[j][2]);first?g.moveTo(sx,sy):g.lineTo(sx,sy);first=false}
+    if(!first){const[sx,sy]=W2S(q.x,q.y);g.lineTo(sx,sy);g.stroke()}}
+  // hit lines (last 1.5 s): you <-> the named enemy
+  const meq=S.me&&pos(S.me,t);
+  if(meq)for(const h of d.hits){if(h.t>t)break;if(h.t<t-1.5||!h.name)continue;const e=d.players.find(p=>p.player==h.name&&pos(p,t));if(!e)continue;const q=pos(e,t);
+    const[a1,b1]=W2S(meq.x,meq.y),[a2,b2]=W2S(q.x,q.y);g.strokeStyle=h.kind=="taken"?"#ff5a5a":"#5ab8ff";g.lineWidth=3*dpr;g.globalAlpha=1-(t-h.t)/1.5;g.beginPath();g.moveTo(a1,b1);g.lineTo(a2,b2);g.stroke();g.globalAlpha=1}
+  g.font=(11*dpr)+"px system-ui";g.textBaseline="middle";
+  live.sort((A,B)=>(A[0]===S.sel||A[0].me)-(B[0]===S.sel||B[0].me));
+  for(const[p,q]of live){const[sx,sy]=W2S(q.x,q.y),r=(p.me||p===S.sel?6:4.5)*dpr;
+    g.fillStyle=colRaw(p);g.strokeStyle="#000";g.lineWidth=1.5*dpr;g.beginPath();g.arc(sx,sy,r,0,7);g.fill();g.stroke();
+    const yr=(q.yaw||0)*Math.PI/180;g.beginPath();g.moveTo(sx,sy);g.lineTo(sx+Math.cos(yr)*r*2.2,sy+Math.sin(yr)*r*2.2);g.strokeStyle=colRaw(p);g.lineWidth=2*dpr;g.stroke();
+    const hp=hpAt(p.hp,t);const lbl=p.label+(p.label!==p.species?" · "+p.species:"")+(hp&&hp[2]?" "+Math.round(100*hp[1]/hp[2])+"%":"");
+    g.fillStyle="#000a";const w=g.measureText(lbl).width;g.fillRect(sx+r+3*dpr,sy-7*dpr,w+6*dpr,14*dpr);g.fillStyle=p.me?"#ffb3b3":p===S.sel?"#bfefff":p.player?"#ffe0a0":"#cfd6de";g.fillText(lbl,sx+r+6*dpr,sy)}
+  $("#maphud").textContent=(d.map?d.map.name:"no map image — raw world grid")+" · "+live.length+" dinos in range · "+(1/S.view.sc/100*100*dpr).toFixed(1)+" m / 100 px";
+}
+// pan / zoom
+(()=>{const c=$("#map");let drag=null;
+  c.onmousedown=e=>{drag=[e.clientX,e.clientY,S.view.cx,S.view.cy,false]};
+  window.addEventListener("mouseup",e=>{if(drag&&!drag[4])clickMap(e);drag=null});
+  window.addEventListener("mousemove",e=>{if(!drag)return;const dpr=devicePixelRatio||1,dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.abs(dx)+Math.abs(dy)>3){drag[4]=true;S.follow=false;$("#follow").checked=false}
+    S.view.cx=drag[2]-dx*dpr/S.view.sc;S.view.cy=drag[3]-dy*dpr/S.view.sc;draw()});
+  c.addEventListener("wheel",e=>{e.preventDefault();const dpr=devicePixelRatio||1,r=c.getBoundingClientRect(),mx=(e.clientX-r.left)*dpr,my=(e.clientY-r.top)*dpr;
+    const wx=(mx-c.width/2)/S.view.sc+S.view.cx,wy=(my-c.height/2)/S.view.sc+S.view.cy;S.view.sc*=Math.pow(1.0015,-e.deltaY);S.view.sc=Math.min(0.2,Math.max(1e-5,S.view.sc));
+    if(!S.follow){S.view.cx=wx-(mx-c.width/2)/S.view.sc;S.view.cy=wy-(my-c.height/2)/S.view.sc}draw()},{passive:false})})();
+function clickMap(e){if(!S.d)return;const c=$("#map"),dpr=devicePixelRatio||1,r=c.getBoundingClientRect(),mx=(e.clientX-r.left)*dpr,my=(e.clientY-r.top)*dpr;let best=null,bd=14*dpr;
+  for(const p of S.d.players){const q=pos(p,S.t);if(!q)continue;const[sx,sy]=W2S(q.x,q.y);const dd=Math.hypot(sx-mx,sy-my);if(dd<bd){bd=dd;best=p}}if(best)select(best,false)}
+
+// ---------- side cards + HP window
+function chipsFor(ids,t){return S.d.effects.filter(e=>ids.includes(e.guid)&&e.start<=t&&(e.end==null||e.end>t)&&!NOISE.test(e.effect))}
+function chipHtml(list){const seen=new Set();return list.map(e=>{const n=nice(e.effect);if(seen.has(n))return"";seen.add(n);return"<span class='chip "+(isDebuff(e)?"debuff":"buff")+"' title='"+e.effect+"'>"+n+"</span>"}).join("")||"<span style='color:var(--dim)'>none</span>"}
+function card(p,t,title){const hp=hpAt(p.hp,t);const pct=hp&&hp[2]?hp[1]/hp[2]:null;
+  return "<h3>"+title+"</h3><div>"+(p.player||"NPC")+" · "+p.species+(p.growth!=null?" · growth "+Math.round(p.growth*100)+"%":"")+"</div>"+
+   (pct!=null?"<div class=hpbar><i style='width:"+(100*pct).toFixed(1)+"%;background:"+(pct<.3?"var(--bad)":"var(--good)")+"'></i></div><div style='color:var(--dim)'>HP "+Math.round(hp[1])+" / "+Math.round(hp[2])+"</div>":"<div style='color:var(--dim)'>HP not in range</div>")+
+   "<div class=chips style='margin-top:4px'>"+chipHtml(chipsFor(p.ids||[p.id],t))+"</div>"}
+function sideCards(){const t=S.t;if(S.me)$("#mecard").innerHTML=card(S.me,t,"You")+(S.d.loadout.length?"<div style='color:var(--dim);font-size:11px;margin-top:4px'>loadout: "+S.d.loadout.map(nice).join(", ")+"</div>":"");
+  const sc=$("#selcard");if(S.sel&&!S.sel.me){sc.style.display="";sc.innerHTML=card(S.sel,t,"Selected")}else sc.style.display="none"}
+function hpWindow(){const c=$("#hpwin"),g=c.getContext("2d"),W=c.width,H=c.height,t=S.t,span=45;g.fillStyle="#15181d";g.fillRect(0,0,W,H);if(!S.me)return;
+  const X=x=>(x-(t-span))/(2*span)*W;const hp=S.me.hp;g.strokeStyle="#ffffff10";for(let k=0;k<=4;k++){g.beginPath();g.moveTo(0,H*k/4);g.lineTo(W,H*k/4);g.stroke()}
+  g.strokeStyle="#3ddc84";g.lineWidth=2;g.beginPath();let st=false;for(let i=Math.max(0,bs(hp,t-span,r=>r[0]));i<hp.length;i++){const r=hp[i];if(!r[2])continue;const x=X(r[0]),y=H-4-(H-8)*r[1]/r[2];if(x>W){g.lineTo(W,y);break}st?g.lineTo(x,y):g.moveTo(Math.max(0,x),y);st=true}g.stroke();
+  if(S.sel&&!S.sel.me&&S.sel.hp.length){const h2=S.sel.hp;g.strokeStyle="#4dd2ff";g.beginPath();st=false;for(let i=Math.max(0,bs(h2,t-span,r=>r[0]));i<h2.length;i++){const r=h2[i];if(!r[2])continue;const x=X(r[0]),y=H-4-(H-8)*r[1]/r[2];if(x>W)break;st?g.lineTo(x,y):g.moveTo(Math.max(0,x),y);st=true}g.stroke()}
+  for(const h of S.d.hits){if(h.t<t-span)continue;if(h.t>t+span)break;g.fillStyle=h.kind=="taken"?"#ff5a5a":"#5ab8ff";g.fillRect(X(h.t)-1,h.kind=="taken"?H-8:0,2,8)}
+  g.strokeStyle="#fff";g.beginPath();g.moveTo(W/2,0);g.lineTo(W/2,H);g.stroke();g.fillStyle="#8a919c";g.font="10px system-ui";g.fillText("HP ±45 s (you green"+(S.sel&&!S.sel.me?", selected blue":"")+")",4,11)}
+$("#hpwin").onclick=e=>{const r=e.target.getBoundingClientRect();seek(S.t+((e.clientX-r.left)/r.width-0.5)*90)};
+
+// ---------- timeline
+function timeline(){const c=$("#tl"),g=c.getContext("2d"),W=c.width,H=c.height,d=S.d;g.fillStyle="#15181d";g.fillRect(0,0,W,H);if(!d)return;const D=d.duration||1,X=t=>t/D*W;
+  g.fillStyle="#ffb02022";for(const f of d.fights)g.fillRect(X(f.start-2),0,Math.max(2,X(f.end+2)-X(f.start-2)),H);
+  if(S.me){const hp=S.me.hp;g.strokeStyle="#3ddc84aa";g.lineWidth=1.5;g.beginPath();let st=false;for(const r of hp){if(!r[2])continue;const y=H-6-(H-22)*r[1]/r[2];st?g.lineTo(X(r[0]),y):g.moveTo(X(r[0]),y);st=true}g.stroke()}
+  for(const h of d.hits){g.fillStyle=h.kind=="taken"?"#ff5a5a":"#5ab8ff";g.fillRect(X(h.t),h.kind=="taken"?H-6:10,1.5,6);if(h.killed){g.fillStyle="#fff";g.fillRect(X(h.t)-1,0,3,H)}}
+  for(const cl of d.calls){if(cl.role=="recorder"){g.fillStyle="#e7c56a";g.fillRect(X(cl.t),2,1.5,6)}}
+  g.fillStyle="#8a919c";g.font="11px system-ui";for(let m=0;m*60<D;m+=Math.max(1,Math.round(D/60/12))){g.fillText(m+"m",X(m*60)+2,H-10)}
+  g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.moveTo(X(S.t),0);g.lineTo(X(S.t),H);g.stroke()}
+(()=>{const c=$("#tl");let down=false;const go=e=>{const r=c.getBoundingClientRect();seek((e.clientX-r.left)/r.width*(S.d?S.d.duration:0))};
+  c.onmousedown=e=>{down=true;go(e)};window.addEventListener("mousemove",e=>{if(down)go(e)});window.addEventListener("mouseup",()=>down=false)})();
+
+// ---------- clock / video sync (video seconds = replay seconds + offset)
+const v=$("#video");
+function seek(t){if(!S.d)return;S.t=Math.max(0,Math.min(S.d.duration,t));if(S.hasVideo){const vt=S.t+S.offset;if(vt>=0&&(!v.duration||vt<=v.duration))v.currentTime=vt}render()}
+function setPlaying(p){S.playing=p;$("#play").textContent=p?"⏸":"▶";if(S.hasVideo){v.playbackRate=S.speed;p?v.play().catch(()=>{}):v.pause()}}
+$("#play").onclick=()=>setPlaying(!S.playing);$("#speed").onchange=e=>{S.speed=+e.target.value;if(S.hasVideo)v.playbackRate=S.speed};
+v.addEventListener("seeked",()=>{if(!S.playing){S.t=v.currentTime-S.offset;render()}});
+v.addEventListener("play",()=>{if(!S.playing)setPlaying(true)});v.addEventListener("pause",()=>{if(S.playing&&!v.seeking)setPlaying(false)});
+$("#prevf").onclick=()=>{const f=[...S.d.fights].reverse().find(f=>f.start<S.t-6);seek(f?f.start-5:0)};$("#nextf").onclick=()=>{const f=S.d.fights.find(f=>f.start-5>S.t+1);if(f)seek(f.start-5)};
+document.addEventListener("keydown",e=>{if(e.target.tagName=="INPUT")return;if(e.code=="Space"){e.preventDefault();setPlaying(!S.playing)}else if(e.code=="ArrowLeft")seek(S.t-5);else if(e.code=="ArrowRight")seek(S.t+5);else if(e.key=="f"){S.follow=!S.follow;$("#follow").checked=S.follow;draw()}});
+let last=performance.now();
+function tick(now){const dt=(now-last)/1000;last=now;if(S.d&&S.playing){const vt=v.currentTime-S.offset;if(S.hasVideo&&!v.paused&&vt>=0&&vt<=S.d.duration)S.t=vt;else S.t=Math.min(S.d.duration,S.t+dt*S.speed);
+  if(S.hasVideo&&v.paused&&S.t+S.offset>=0&&S.t+S.offset<(v.duration||1e9)){v.currentTime=S.t+S.offset;v.play().catch(()=>{})}
+  if(S.t>=S.d.duration)setPlaying(false);render()}requestAnimationFrame(tick)}
+function render(){$("#clock").textContent=fmt(S.t);draw();timeline();sideCards();hpWindow();
+  if(S.shown){const i=bs(S.shown,S.t+0.01,e=>e.t);if(i!==S.lastNow){const L=$("#log");if(L.children[S.lastNow])L.children[S.lastNow].classList.remove("now");const el=L.children[i];if(el){el.classList.add("now");if(S.follow||!S.playing)L.scrollTop=el.offsetTop-L.offsetTop-L.clientHeight/2}S.lastNow=i}}}
+function resize(){for(const id of["#map","#tl","#hpwin"]){const c=$(id),dpr=id=="#map"?(devicePixelRatio||1):1;c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr}render()}
+window.addEventListener("resize",resize);requestAnimationFrame(tick);
+
+// ---------- phone layout (below 900 px): tabs under the map
+function setTab(t){const app=$("#app");const cur=app.dataset.tab;if(cur===t||!t)delete app.dataset.tab;else app.dataset.tab=t;
+  for(const b of $("#tabs").children)b.classList.toggle("on",b.dataset.tab===app.dataset.tab);resize()}
+for(const b of $("#tabs").children)b.onclick=()=>setTab(b.dataset.tab);
+$("#back5").onclick=()=>seek(S.t-5);$("#fwd5").onclick=()=>seek(S.t+5);
+$("#followBtn").onclick=()=>{S.follow=!S.follow;$("#follow").checked=S.follow;draw()};
+// ---------- touch: one finger pans, two fingers pinch-zoom, a tap selects a dino
+(()=>{const c=$("#map");const pts=new Map();let moved=false,pinch=null,start=null;
+  const dpr=()=>devicePixelRatio||1;
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  c.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")return;c.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===1){moved=false;start={x:e.clientX,y:e.clientY,cx:S.view.cx,cy:S.view.cy}}
+    if(pts.size===2){const[a,b]=[...pts.values()];pinch={d:dist(a,b),m:mid(a,b),sc:S.view.sc}}});
+  c.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===1&&start){const dx=e.clientX-start.x,dy=e.clientY-start.y;if(Math.abs(dx)+Math.abs(dy)>6){moved=true;S.follow=false;$("#follow").checked=false}
+      if(moved){S.view.cx=start.cx-dx*dpr()/S.view.sc;S.view.cy=start.cy-dy*dpr()/S.view.sc;draw()}}
+    else if(pts.size===2&&pinch){moved=true;const[a,b]=[...pts.values()];const m=mid(a,b),r=c.getBoundingClientRect();
+      const mx=(m.x-r.left)*dpr(),my=(m.y-r.top)*dpr();const wx=(mx-c.width/2)/S.view.sc+S.view.cx,wy=(my-c.height/2)/S.view.sc+S.view.cy;
+      S.view.sc=Math.min(0.2,Math.max(1e-5,pinch.sc*dist(a,b)/Math.max(1,pinch.d)));S.follow=false;$("#follow").checked=false;
+      S.view.cx=wx-(mx-c.width/2)/S.view.sc;S.view.cy=wy-(my-c.height/2)/S.view.sc;draw()}});
+  const up=e=>{if(e.pointerType==="mouse")return;if(pts.size===1&&!moved)clickMap(e);pts.delete(e.pointerId);if(pts.size<2)pinch=null;
+    if(pts.size===1){const[p]=[...pts.values()];start={x:p.x,y:p.y,cx:S.view.cx,cy:S.view.cy}}};
+  c.addEventListener("pointerup",up);c.addEventListener("pointercancel",e=>{pts.delete(e.pointerId);pinch=null})})();
+// timeline: touch drag scrubs
+(()=>{const c=$("#tl");const go=e=>{const r=c.getBoundingClientRect();seek((e.clientX-r.left)/r.width*(S.d?S.d.duration:0))};let down=false;
+  c.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse")return;down=true;c.setPointerCapture(e.pointerId);go(e)});
+  c.addEventListener("pointermove",e=>{if(down&&e.pointerType!=="mouse")go(e)});
+  c.addEventListener("pointerup",()=>down=false);c.addEventListener("pointercancel",()=>down=false)})();
+// video the browser can't play (Android Chrome does not play .mkv): say so
+v.addEventListener("error",()=>{const m=$("#vidmsg");if(!S.hasVideo)return;m.style.display="block";
+  m.textContent=/\.mkv$/i.test(S.vname||"")?"This browser can't play the OBS .mkv recording. The map, HP, hits and log still work. To watch the video here it has to be an .mp4 (H.264).":"The video could not be loaded."});
+// ---------- start
+resize();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
