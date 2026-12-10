@@ -133,7 +133,7 @@ function openReplay(file){return new Promise(async res=>{$("#picker").style.disp
       // a pending video file picked before the replay
       if(!d.map)d.map=MAPS[d.level]?JSON.parse(JSON.stringify(MAPS[d.level])):null;
       load(d);busy();console.log("decode seconds",JSON.stringify(S.timing));const pv=S.pendingVideo;S.pendingVideo=null;if(pv)setVideo(pv);setTimeout(window.regSW,3000);res()}
-    else if(m.type==="error"){busy();$("#picker").style.display="flex";$("#wnote").textContent="Could not decode: "+m.text;res()}};
+    else if(m.type==="error"){busy();$("#picker").style.display="flex";{const mm=/(?:ReplayError|Error): ([^\n]*)/.exec(m.text);$("#wnote").textContent="Could not decode this replay: "+(mm?mm[1]:m.text)+(/layout changed/.test(m.text)?" (this replay is from a different game build than the decoder knows)":"")}res()}};
   w.onerror=ev=>{busy();$("#picker").style.display="flex";$("#wnote").textContent="Decoder error: "+ev.message;res()};
   const buf=await file.arrayBuffer();w.postMessage({type:"decode",name:file.name,buf,me:localStorage.me||null},[buf])})}
 // built-in map geometry (the image itself is NOT shipped: you load it once, it is kept in this browser)
