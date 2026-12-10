@@ -4,7 +4,7 @@ Open a Path of Titans .replay file in the browser (phone or desktop) and watch i
 
 - Everything is decoded on your device. The replay is never uploaded.
 - Optional: pick the matching OBS video (mp4/H.264 plays everywhere; .mkv depends on the browser) and sync it with 0.1 s nudges.
-- Optional: pick a Gondwa map image once; it is stored in this browser (IndexedDB). The map art is not part of this repo.
+- The Gondwa map is bundled (credited, see THIRD_PARTY.md). For other levels you can load your own map image from the menu; it is stored in this browser (IndexedDB).
 - Installable (Add to Home screen) and works offline after the first load.
 
 Live: https://sryans2004.github.io/pot-replay-viewer/
