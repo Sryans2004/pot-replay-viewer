@@ -138,6 +138,23 @@ def effect_intervals(events: list[dict]) -> tuple[list[dict], list[dict], list[d
     return spans, calls, sorted(set(loadout))
 
 
+COOLDOWN_GE = re.compile(r"^GE_(\w+?)_Cooldown(?:_Default)?_C$")
+
+
+def plays_from_cooldowns(events: list[dict], me: str | None, species: str | None) -> list[dict]:
+    """The recorder's own ability uses: each one starts that ability's cooldown GameplayEffect (owner-only data, so only
+    for the player who recorded). Checked on Salt Flats 2026.12.08: 53 FrontKick / 51 TailSlamV2 cooldowns = 53 / 51
+    potservers-reader montages at the same times (+-0.05 s)."""
+    out = []
+    for e in events:
+        if e.get("kind") != "cooldown" or e.get("phase") != "applied" or e.get("role") != "recorder":
+            continue
+        m = COOLDOWN_GE.match(e.get("effect") or "")
+        if m:
+            out.append({"t": round(e["t_seconds"], 2), "player": me, "species": species, "ability": "GE_" + m.group(1), "src": "cooldown"})
+    return sorted(out, key=lambda x: x["t"])
+
+
 def _span(e: dict, end: float | None) -> dict:
     return {"guid": e.get("actor_guid"), "role": e.get("role"), "effect": e.get("effect"), "kind": e.get("kind"),
             "start": round(e["t_seconds"], 2), "end": None if end is None else round(end, 2),
@@ -228,9 +245,12 @@ def export(replay: Path, me: str | None = None, video: Path | None = None, offse
                         "track": p.get("track") or [], "hp": hpd["hp"].get(g) or []})
 
     players = merge_players(players)
-    spans, calls, loadout = ([], [], [])
+    spans, calls, loadout, my_plays = ([], [], [], [])
     if effects:
-        spans, calls, loadout = effect_intervals(_effects(replay, cache, me))
+        evs = _effects(replay, cache, me)
+        spans, calls, loadout = effect_intervals(evs)
+        my_sp = next((pl["species"] for pl in players if pl["me"]), None)
+        my_plays = plays_from_cooldowns(evs, me, my_sp)
 
     off, how = (offset, "given") if offset is not None else ((None, "no video") if not video else auto_offset(video, replay, trainer))
     lm = LEVEL_OF.search(replay.stem)
@@ -243,7 +263,7 @@ def export(replay: Path, me: str | None = None, video: Path | None = None, offse
         "map": map_config(level),
         "totals": res["totals"], "fights": res["fights"], "hits": res["hits"], "kills": res["kills"], "killed_by": res["killed_by"],
         "my_hp": my_hp, "players": players, "effects": spans, "calls": calls, "loadout": loadout,
-        "plays": plays_from_ps(json.loads(Path(ps_json).read_text(encoding="utf-8"))) if ps_json else [],
+        "plays": plays_from_ps(json.loads(Path(ps_json).read_text(encoding="utf-8"))) if ps_json else my_plays,
     }
 
 

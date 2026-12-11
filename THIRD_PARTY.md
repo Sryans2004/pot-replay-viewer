@@ -11,3 +11,4 @@ Not affiliated with Alderon Games. No game files, game memory or map art are inc
 - Dino map markers and the app logo are original artwork made for this viewer (no game assets).
 - Map image maps/Island-*.webp: Gondwa map render from potservers.net, Path of Titans (c) Alderon Games. Included as a credited fan-tool asset; the rights holder can ask for it to be removed at any time.
 - Visit counter: GoatCounter (https://www.goatcounter.com), loaded from gc.zgo.at, no cookies. It is not cached by the service worker and the app works without it.
+- Ability and call icons (abicons/): Path of Titans icon art (c) Alderon Games, as served by potservers.net (https://potservers.net/api/dinos and https://potservers.net/static/dino-calls/catalog.json), taken from the PoT fight tracker's existing icon pack and resized to 64 px WebP. Official creatures only. Credited fan-tool assets; the rights holder can ask for them to be removed at any time.

@@ -273,3 +273,40 @@ details.help{text-align:left;margin-top:14px;font-size:13.5px;color:var(--dim)}d
   #dYou .ysub .chips{flex-wrap:nowrap;overflow:hidden;min-width:0}
   #dYou .hpbar{margin-top:3px;height:5px}
 }
+
+/* ===== follow mode + player card (Dec 10, build 6) ===== */
+#followBtn{position:absolute;right:62px;bottom:30px;height:44px;border-radius:22px;padding:0 14px 0 11px;display:flex;align-items:center;gap:6px;background:#10161fe6;border:1px solid #33405a;box-shadow:0 2px 8px #0008;font-weight:700;font-size:13.5px;color:var(--txt)}
+#followBtn svg{width:18px;height:18px;transform:rotate(0deg);color:var(--acc)}
+#followBtn.on{background:#124a63;border-color:var(--acc);color:#fff;box-shadow:0 0 0 3px #4dd2ff33,0 2px 8px #0008}
+#fxRow{flex-wrap:wrap;gap:6px}#fxseg{flex-wrap:wrap}#fxseg button{min-height:32px;padding:4px 9px;font-size:12.5px}
+.dtop{display:flex;flex-direction:column}#dSel{order:-1}
+#dSel{padding:8px 10px}
+.pc .pchead{display:flex;align-items:center;gap:9px}
+.pc .bd{width:34px;height:34px}.pc .bd svg{width:22px;height:22px}
+.pcm{flex:1;min-width:0}
+.pcn{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pcn .sub{font-size:12px}
+.pcs{color:var(--dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.pc .hpbar{height:6px;margin:4px 0 0}
+.pc .yp{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1}.pc .yp small{display:block;font-size:11px;font-weight:400;color:var(--dim)}
+.pcx{width:30px;height:30px;padding:0;border-radius:50%;flex:none;color:var(--dim);font-size:13px}
+.pcvs{display:flex;gap:12px;font-size:12.5px;margin-top:6px;color:var(--dim)}.pcvs b{font-variant-numeric:tabular-nums}.pcvs .d b{color:#ffe58a}.pcvs .t b{color:#ff8a8a}
+.pcchips{margin-top:5px;gap:4px}.pcchips .chip{padding:1px 8px;font-size:11.5px}
+.pcsec{margin:7px 0 3px;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;font-weight:600}.pcsec span{text-transform:none;letter-spacing:0;font-weight:400;opacity:.8;margin-left:4px}
+.abl{display:flex;flex-wrap:wrap;gap:5px}
+.ab{position:relative;display:inline-flex;align-items:center;gap:5px;background:#10161f;border:1px solid var(--line);border-radius:10px;padding:2px}
+.ab .ai{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;object-fit:cover;background:#2a3547;font-style:normal;font-size:11px;font-weight:700;color:#e8ecf4}
+.ab b{position:absolute;right:-4px;bottom:-5px;min-width:16px;height:16px;border-radius:8px;background:#1d4a66;border:1px solid var(--acc);font-size:10px;line-height:14px;text-align:center;padding:0 3px;color:#fff;font-variant-numeric:tabular-nums}
+.ab em{font-style:normal;font-size:12px;padding-right:12px;white-space:nowrap}
+.ab.call b{position:static;background:none;border:0;color:var(--dim);font-weight:400;padding-right:6px}
+.ab.call em{padding-right:2px}
+.pcnone,.pcnote{font-size:12px;margin-top:2px}.pcnote{margin-top:8px;opacity:.85}
+@media (min-width:1000px){ .ab{padding:3px 4px} .ab b{position:static;background:none;border:0;color:var(--dim);font-weight:600;padding-right:6px} .ab em{padding-right:0} #dSel{padding:12px} .pc .bd{width:42px;height:42px} .pcn{font-size:16px} .pcs{font-size:12.5px} }
+@media (max-width:999px){ #followBtn{bottom:24px;height:40px} }
+
+#fxRow{flex-direction:column;align-items:flex-start}#fxseg{flex-wrap:nowrap}
+#fxseg button{min-height:34px;padding:4px 12px;font-size:13px}
+#fxseg button.on{background:#1d4a66;color:#fff}
+#fxseg button:not(.on){color:var(--dim);text-decoration:line-through;text-decoration-color:#93a0b880}
+@media (min-width:1000px){ .pcs{white-space:normal} }
+#fxRow{display:block!important;text-align:left}#fxRow>span{display:block;margin:0 0 8px}
+#fxseg{display:flex!important;width:100%;box-sizing:border-box;gap:2px}#fxseg button{flex:1 1 0;min-width:0;padding:4px 6px}

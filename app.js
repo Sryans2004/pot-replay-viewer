@@ -95,6 +95,7 @@ $('#bOpen').onclick = $('#wOpen').onclick = pickReplay; $('#bVideo2').onclick = 
 function load(d) {
   S.d = d; S.t = 0; S.sel = null; S.follow = true; S.level = d.level;
   S.me = d.players.find((p) => p.me); for (const p of d.players) { p.label = p.player || p.character || p.species; p.src = p.me ? 'me' : p.player ? 'player' : 'npc'; }
+  if (FX.on) FX.setFM(false, true); FX.prep(d);
   const mt = metaOf(d.replay);
   $('#t1').textContent = mt.species + (mt.place ? ' · ' + mt.place : '');
   $('#t2').textContent = [mt.level, mt.date].filter(Boolean).join(' · ');
@@ -181,7 +182,7 @@ function youCompact(t) {
 function sideCards() {
   if (!S.d) return; const t = S.t; if (!$('#dYou')) return;
   if (S.me) { const h = (!DESK() ? youCompact(t) : card(S.me, t, 'You')) + (DESK() && S.d.loadout.length ? "<div class=sub style='margin-top:10px'>Loadout: " + esc(S.d.loadout.map(nice).join(', ')) + '</div>' : ''); if (h !== S.lastYou) { $('#dYou').innerHTML = h; S.lastYou = h; } } else $('#dYou').hidden = true;
-  const sc = $('#dSel'); if (S.sel && !S.sel.me) { sc.hidden = false; const h = card(S.sel, t, 'Selected dino'); if (h !== S.lastSel) { sc.innerHTML = h; S.lastSel = h; } } else { sc.hidden = true; S.lastSel = null; }
+  const sc = $('#dSel'); if (S.sel && !S.sel.me) { sc.hidden = false; const h = FX.card(S.sel, t); if (h !== S.lastSel) { sc.innerHTML = h; S.lastSel = h; } } else { sc.hidden = true; S.lastSel = null; }
 }
 function hpWindow() {
   const c = $('#hpwin'); if (!c || !c.clientWidth) return; const g = c.getContext('2d'), dpr = devicePixelRatio || 1, W = c.width, H = c.height, t = S.t, span = 45;
@@ -198,8 +199,9 @@ function hpWindow() {
 // ---------- players list
 function renderPlayers() {
   if (!S.d) return; const f = $('#pfilter').value.toLowerCase(); const ps = S.d.players.filter((p) => !f || (p.label + ' ' + p.species).toLowerCase().includes(f));
-  const row = (p) => "<div class='pl" + (S.sel === p ? ' sel' : '') + "' data-id=" + p.id + "><span class=bd style='--c:" + colorOf(p) + "'>" + PotIcons.iconSvg(p.species, colorOf(p)) + "</span><span class=m><div class=n>" + esc(p.label) + (p.me ? ' (you)' : '') + "</div><div class=s>" + esc(p.species) + (p.growth != null ? ' · ' + Math.round(p.growth * 100) + '% grown' : '') + "</div></span><span class=h data-h=" + p.id + '></span></div>';
-  const me = ps.filter((p) => p.me), rest = ps.filter((p) => !p.me);
+  const row = (p) => "<div class='pl" + (isSel(p) ? ' sel' : '') + "' data-id=" + p.id + "><span class=bd style='--c:" + colorOf(p) + "'>" + PotIcons.iconSvg(p.species, colorOf(p)) + "</span><span class=m><div class=n>" + esc(p.label) + (p.me ? ' (you)' : '') + "</div><div class=s>" + esc(p.species) + (p.growth != null ? ' · ' + Math.round(p.growth * 100) + '% grown' : '') + "</div></span><span class=h data-h=" + p.id + '></span></div>';
+  const me = ps.filter((p) => p.me), seenN = new Set(), rest = [];
+  for (const p of ps) { if (p.me) continue; if (!p.player) { rest.push(p); continue; } if (seenN.has(p.player)) continue; seenN.add(p.player); const L = FX.entries(p); rest.push(L.find((e) => pos(e, S.t)) || L[L.length - 1]); }
   const near = rest.filter((p) => pos(p, S.t)), far = rest.filter((p) => !pos(p, S.t));
   const dist = (p) => { const q = pos(p, S.t), m = S.me && pos(S.me, S.t); return q && m ? Math.hypot(q.x - m.x, q.y - m.y) : 1e12; };
   near.sort((a, b) => dist(a) - dist(b));
@@ -218,14 +220,17 @@ function updateHpTexts() { const now = performance.now(); if (now - (S.hpStamp |
   if (DESK() || $('#app').dataset.tab === 'players') { const near = S.d.players.filter((p) => !p.me && pos(p, S.t)).map((p) => p.id).join(',') + '|' + S.d.players.filter((p) => !p.me && !pos(p, S.t)).length; if (near !== S.nearKey) renderPlayers(); }
 }
 function select(p, center) {
-  S.sel = (S.sel === p) ? null : p;
-  if (S.sel && center) { const q = pos(S.sel, S.t) || (S.sel.track[0] && { x: S.sel.track[0][1], y: S.sel.track[0][2] }); if (q) { S.view.cx = q.x; S.view.cy = q.y; setFollow(false); } if (!pos(S.sel, S.t) && S.sel.track.length) seek(S.sel.track[0][0]); if (!DESK()) setTab('data'); }
+  S.sel = isSel(p) ? null : p;
+  if (S.sel && center && !S.fmode) { const q = pos(S.sel, S.t) || (S.sel.track[0] && { x: S.sel.track[0][1], y: S.sel.track[0][2] }); if (q) { S.view.cx = q.x; S.view.cy = q.y; setFollow(false); } if (!pos(S.sel, S.t) && S.sel.track.length) seek(S.sel.track[0][0]); }
+  if (S.sel && !S.sel.me && !DESK() && $('#app').dataset.tab !== 'data') setTab('data');
   renderPlayers(); renderLog(); draw(); sideCards();
 }
 function pos(p, t) { const a = p.track; if (!a.length || t < a[0][0] - 0.1 || t > a[a.length - 1][0] + 0.5) return null; let i = bs(a, t, (q) => q[0]); if (i < 0) i = 0; const A = a[i], B = a[Math.min(i + 1, a.length - 1)];
   if (B[0] - A[0] > 3 && t > A[0] + 1.5) return null; const f = B[0] > A[0] ? Math.min(1, (t - A[0]) / (B[0] - A[0])) : 0; return { x: A[1] + (B[1] - A[1]) * f, y: A[2] + (B[2] - A[2]) * f, yaw: A[4] }; }
 
 // ---------- map drawing
+const isSel = (p) => !!S.sel && (p === S.sel || (!!S.sel.player && p.player === S.sel.player));
+const zmax = () => 5 * (devicePixelRatio || 1) / (806092.8 / 4096);
 const W2S = (x, y) => { const c = $('#map'); return [(x - S.view.cx) * S.view.sc + c.width / 2, (y - S.view.cy) * S.view.sc + c.height / 2]; };
 function placeholder(g, c, dpr) {
   const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#16202e'); gr.addColorStop(1, '#0c1119'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
@@ -257,15 +262,13 @@ function draw() {
     if (LEVELS[S.level] && !S.bigTried && (x1 - x0) > 2048 * 1.1) { S.bigTried = true; loadImg(LEVELS[S.level].big).then((im) => { S.mapImg = im; draw(); }).catch(() => {}); } }
   else placeholder(g, c, dpr);
   const live = []; for (const p of d.players) { const q = pos(p, t); if (q) live.push([p, q]); }
-  for (const [p, q] of live) { if (p.src == 'npc' && p !== S.sel) continue; const a = p.track; const i = bs(a, t, (r) => r[0]); g.strokeStyle = colorOf(p) + '99'; g.lineWidth = 2.5 * dpr; g.lineCap = 'round'; g.beginPath(); let first = true;
+  for (const [p, q] of live) { if (p.src == 'npc' && !isSel(p)) continue; const a = p.track; const i = bs(a, t, (r) => r[0]); g.strokeStyle = colorOf(p) + '99'; g.lineWidth = 2.5 * dpr; g.lineCap = 'round'; g.beginPath(); let first = true;
     for (let j = Math.max(0, i - 24); j <= i; j++) { if (a[j][0] < t - 10) continue; const [sx, sy] = W2S(a[j][1], a[j][2]); first ? g.moveTo(sx, sy) : g.lineTo(sx, sy); first = false; } if (!first) { const [sx, sy] = W2S(q.x, q.y); g.lineTo(sx, sy); g.stroke(); } }
   const meq = S.me && pos(S.me, t);
-  if (meq) for (const h of d.hits) { if (h.t > t) break; if (h.t < t - 1.5 || !h.name) continue; const e = d.players.find((p) => p.player == h.name && pos(p, t)); if (!e) continue; const q = pos(e, t);
-    const [a1, b1] = W2S(meq.x, meq.y), [a2, b2] = W2S(q.x, q.y); g.strokeStyle = h.kind == 'taken' ? '#ff5a5a' : '#5ab8ff'; g.lineWidth = 4 * dpr; g.globalAlpha = 1 - (t - h.t) / 1.5; g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); g.globalAlpha = 1; }
-  const rank = (p) => p.me ? 3 : p === S.sel ? 2 : p.src == 'player' ? 1 : 0; live.sort((A, B) => rank(A[0]) - rank(B[0]));
+  const rank = (p) => p.me ? 3 : isSel(p) ? 2 : p.src == 'player' ? 1 : 0; live.sort((A, B) => rank(A[0]) - rank(B[0]));
   const rects = [], cand = [], items = [];
   for (const [p, q] of live) { const [sx, sy] = W2S(q.x, q.y); if (sx < -60 || sy < -60 || sx > c.width + 60 || sy > c.height + 60) continue;
-    const R = (p.me ? 19 : p === S.sel ? 19 : p.src == 'player' ? 15 : 10.5) * dpr; const h = hpAt(p.hp, t); items.push({ p, q, sx, sy, x: sx, y: sy, R, pct: h ? Math.max(0, Math.min(1, h[1] / h[2])) : null }); }
+    const R = (p.me ? 19 : isSel(p) ? 19 : p.src == 'player' ? 15 : 10.5) * dpr; const h = hpAt(p.hp, t); items.push({ p, q, sx, sy, x: sx, y: sy, R, pct: h ? Math.max(0, Math.min(1, h[1] / h[2])) : null }); }
   // keep stacked players readable: nudge lower-priority players off whoever is already drawn on top of them
   const placed = [];
   for (const it of items.slice().sort((A, B) => rank(B.p) - rank(A.p))) {
@@ -274,13 +277,14 @@ function draw() {
     placed.push(it); }
   S.screen = items;
   for (const it of items) if (it.x !== it.sx || it.y !== it.sy) { g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.5 * dpr; g.beginPath(); g.moveTo(it.sx, it.sy); g.lineTo(it.x, it.y); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(it.sx, it.sy, 2.5 * dpr, 0, 7); g.fill(); }
-  for (const it of items) { marker(g, it.x, it.y, it.R, it.p, it.q, it.pct, dpr, it.p === S.sel); rects.push([it.x - it.R - 8 * dpr, it.y - it.R - 8 * dpr, it.x + it.R + 8 * dpr, it.y + it.R + 8 * dpr]); if (rank(it.p) >= 1) cand.push([it.p, it.x, it.y, it.R]); }
+  for (const it of items) { marker(g, it.x, it.y, it.R, it.p, it.q, it.pct, dpr, isSel(it.p)); rects.push([it.x - it.R - 8 * dpr, it.y - it.R - 8 * dpr, it.x + it.R + 8 * dpr, it.y + it.R + 8 * dpr]); if (rank(it.p) >= 1) cand.push([it.p, it.x, it.y, it.R]); }
   g.font = '600 ' + (12.5 * dpr) + 'px system-ui,sans-serif'; g.textBaseline = 'middle'; cand.sort((A, B) => rank(B[0]) - rank(A[0]));
   const hit = (r) => rects.some((o) => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]) || r[0] < 2 || r[1] < 2 || r[2] > c.width - 2 || r[3] > c.height - 2; let shown = 0;
-  for (const [p, sx, sy, R] of cand) { if (shown >= 14 && !p.me && p !== S.sel) break; let txt = p.me ? 'You' : p.label; if (txt.length > 16) txt = txt.slice(0, 15) + '…'; const w = g.measureText(txt).width + 14 * dpr, h = 20 * dpr, off = R + 14 * dpr;
+  for (const [p, sx, sy, R] of cand) { if (shown >= 14 && !p.me && !isSel(p)) break; let txt = p.me ? 'You' : p.label; if (txt.length > 16) txt = txt.slice(0, 15) + '…'; const w = g.measureText(txt).width + 14 * dpr, h = 20 * dpr, off = R + 14 * dpr;
     const opts = [[sx + off, sy - h / 2], [sx - off - w, sy - h / 2], [sx - w / 2, sy - R - 12 * dpr - h], [sx - w / 2, sy + R + 12 * dpr]];
     for (const [lx, ly] of opts) { const r = [lx, ly, lx + w, ly + h]; if (hit(r)) continue; rects.push(r); shown++; rr(g, lx, ly, w, h, 10 * dpr); g.fillStyle = 'rgba(10,14,20,.82)'; g.fill(); g.lineWidth = 1.5 * dpr; g.strokeStyle = colorOf(p); g.stroke();
       g.fillStyle = p.me ? '#ffd0d0' : '#f3f6fb'; g.fillText(txt, lx + 7 * dpr, ly + h / 2 + 0.5 * dpr); break; } }
+  FX.overlay(g, c, dpr, t);
   // hud + scale
   const hudTxt = (S.mapImg && LEVELS[S.level] ? LEVELS[S.level].name : (S.level || '')) + ' · <b>' + live.length + '</b> dino' + (live.length == 1 ? '' : 's') + ' near you'; if (hudTxt !== S.lastHud) { $('#hud').innerHTML = hudTxt; S.lastHud = hudTxt; }
   const ppm = S.view.sc * 100 / dpr; let m = 10; for (const v of [10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) if (v * ppm <= 120) m = v; if (m * ppm < 36) m = 10; $('#scaleBar').style.width = (m * ppm) + 'px'; const sT = m >= 1000 ? (m / 1000) + ' km' : m + ' m'; if ($('#scaleTxt').textContent !== sT) $('#scaleTxt').textContent = sT;
@@ -288,7 +292,7 @@ function draw() {
 }
 function setFollow(v) { S.follow = v; $('#recenter').classList.toggle('on', v); }
 function zoomBy(f, mx, my) { const c = $('#map'); mx = mx == null ? c.width / 2 : mx; my = my == null ? c.height / 2 : my; const wx = (mx - c.width / 2) / S.view.sc + S.view.cx, wy = (my - c.height / 2) / S.view.sc + S.view.cy;
-  S.view.sc = Math.min(0.2, Math.max(2e-4, S.view.sc * f)); if (!S.follow) { S.view.cx = wx - (mx - c.width / 2) / S.view.sc; S.view.cy = wy - (my - c.height / 2) / S.view.sc; } draw(); }
+  S.view.sc = Math.min(zmax(), Math.max(2e-4, S.view.sc * f)); if (!S.follow) { S.view.cx = wx - (mx - c.width / 2) / S.view.sc; S.view.cy = wy - (my - c.height / 2) / S.view.sc; } draw(); }
 $('#zin').onclick = () => zoomBy(1.5); $('#zout').onclick = () => zoomBy(1 / 1.5);
 $('#recenter').onclick = () => { if (!S.me) return; setFollow(!S.follow); if (S.follow) { const q = pos(S.me, S.t); if (q) { S.view.cx = q.x; S.view.cy = q.y; } } draw(); };
 // pointers: one finger/mouse pans, two fingers pinch, tap selects
@@ -296,7 +300,7 @@ $('#recenter').onclick = () => { if (!S.me) return; setFollow(!S.follow); if (S.
   c.addEventListener('pointerdown', (e) => { try { c.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = false; start = { x: e.clientX, y: e.clientY, cx: S.view.cx, cy: S.view.cy }; } if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: dist(a, b), sc: S.view.sc }; } });
   c.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1 && start) { const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.abs(dx) + Math.abs(dy) > 6) { moved = true; setFollow(false); } if (moved) { S.view.cx = start.cx - dx * dpr() / S.view.sc; S.view.cy = start.cy - dy * dpr() / S.view.sc; draw(); } }
-    else if (pts.size === 2 && pinch) { moved = true; const [a, b] = [...pts.values()], m = mid(a, b), r = c.getBoundingClientRect(); const ns = Math.min(0.2, Math.max(2e-4, pinch.sc * dist(a, b) / Math.max(1, pinch.d))); setFollow(false); zoomBy(ns / S.view.sc, (m.x - r.left) * dpr(), (m.y - r.top) * dpr()); } });
+    else if (pts.size === 2 && pinch) { moved = true; const [a, b] = [...pts.values()], m = mid(a, b), r = c.getBoundingClientRect(); const ns = Math.min(zmax(), Math.max(2e-4, pinch.sc * dist(a, b) / Math.max(1, pinch.d))); setFollow(false); zoomBy(ns / S.view.sc, (m.x - r.left) * dpr(), (m.y - r.top) * dpr()); } });
   const up = (e) => { if (pts.size === 1 && !moved && pts.has(e.pointerId)) clickMap(e); pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (pts.size === 1) { const [p] = [...pts.values()]; start = { x: p.x, y: p.y, cx: S.view.cx, cy: S.view.cy }; } };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = null; });
   c.addEventListener('wheel', (e) => { e.preventDefault(); const r = c.getBoundingClientRect(); zoomBy(Math.pow(1.0015, -e.deltaY), (e.clientX - r.left) * dpr(), (e.clientY - r.top) * dpr()); }, { passive: false }); })();
@@ -340,7 +344,7 @@ $('#nextf').onclick = () => { if (!S.d) return; const f = S.d.fights.find((f) =>
 $('#back').onclick = () => seek(S.t - S.skip); $('#fwd').onclick = () => seek(S.t + S.skip);
 function setSkip(k) { S.skip = k; localStorage.skip = k; $('#backL').textContent = $('#fwdL').textContent = k + ' s'; $$('#skipseg button').forEach((b) => b.classList.toggle('on', +b.dataset.k === k)); }
 setSkip(S.skip);
-document.addEventListener('keydown', (e) => { if (e.target.tagName == 'INPUT') return; if (e.code == 'Space') { e.preventDefault(); setPlaying(!S.playing); } else if (e.code == 'ArrowLeft') seek(S.t - S.skip); else if (e.code == 'ArrowRight') seek(S.t + S.skip); else if (e.key == 'f') $('#recenter').click(); });
+document.addEventListener('keydown', (e) => { if (e.target.tagName == 'INPUT') return; if (e.code == 'Space') { e.preventDefault(); setPlaying(!S.playing); } else if (e.code == 'ArrowLeft') seek(S.t - S.skip); else if (e.code == 'ArrowRight') seek(S.t + S.skip); else if (e.key == 'f') $('#followBtn').click(); });
 let last = performance.now();
 function tick(now) { const dt = Math.min(0.25, (now - last) / 1000); last = now;
   if (S.d && S.playing) { const vt = v.currentTime - S.offset; if (S.hasVideo && !v.paused && vt >= 0 && vt <= S.d.duration) S.t = vt; else S.t = Math.min(S.d.duration, S.t + dt * S.speed);
@@ -368,7 +372,7 @@ $('#mAbout').onclick = $('#wAbout').onclick = showAbout; $('#aClose').onclick = 
 $('#logo').innerHTML = $('#wlogo').innerHTML = PotIcons.iconSvg('Tyrannosaurus', 'currentColor');
 $('#welcome').hidden = false; resize();
 // Build label + self-update. The service worker is registered right away (it no longer competes with the decoder: the page itself is network-first).
-const BUILD = '2026.12.10-5';
+const BUILD = '2026.12.10-6';
 $('#buildLbl').textContent = BUILD;
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   let refreshing = false;
