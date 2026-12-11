@@ -8,7 +8,10 @@ const FX = (() => {
   const NEAR_CALL_M = 40;                          // calls float up from you and from players this close, or in a fight with you
   const FIGHT_S = 20;                              // a hit with that player within this many seconds = "in a fight with you"
   const LS = (k, d) => { const v = localStorage['fx_' + k]; return v == null ? d : v === '1'; };
-  const opt = { calls: LS('calls', true), mine: LS('mine', true), hits: LS('hits', true), all: LS('all', false) };
+  const opt = { calls: LS('calls', true), mine: LS('mine', true), hits: LS('hits', true), theirs: LS('theirs', true) };
+  // moves that can damage (used to pick the ability behind a hit and for other players' pop-ups); the card hides only dodges and rest stops
+  const NOHIT = /dodge|dash|rest|call|cry|bellow|hustle|rally|roar|rampage|deathrattle|heal|swim|buff|howl/i, NOSHOW = /dodge|reststop/i;
+  const isAtk = (p) => !NOHIT.test(p.ability || '');
   const dprOf = () => devicePixelRatio || 1;
   const ub = (a, t, key) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (key(a[m]) <= t) lo = m + 1; else hi = m; } return lo; }; // first index with key > t
   let D = null, EV = [], fm = false, cardKey = '', cardHtml = '';
@@ -33,9 +36,12 @@ const FX = (() => {
     for (const L of playsBy.values()) L.sort((a, b) => a.t - b.t);
     for (const c of d.calls || []) push(callsBy, c.player || 'guid:' + c.guid, c);
     const me = d.me;
-    const lastPlay = (name, t) => { const L = name && playsBy.get(name); if (!L) return null; const i = ub(L, t + 0.15, (x) => x.t) - 1; return i >= 0 && L[i].t >= t - 1.6 ? L[i] : null; };
-    const hits = d.hits.map((h) => Object.assign({}, h, { play: h.kind === 'dealt' ? lastPlay(me, h.t) : lastPlay(h.name, h.t) }));
-    D = { byName, byId, playsBy, callsBy, hits, me, hasOthersPlays: (d.plays || []).some((x) => x.player && x.player !== me) };
+    // the move behind a hit: the latest damaging move just before it (1.2 s for other players, 1.6 s for yours); a dash or call is only a fallback for yours
+    const lastPlay = (name, t, win, any) => { const L = name && playsBy.get(name); if (!L) return null; let i = ub(L, t + 0.15, (x) => x.t) - 1, fb = null;
+      for (; i >= 0 && L[i].t >= t - win; i--) { if (isAtk(L[i])) return L[i]; if (!fb) fb = L[i]; } return any ? fb : null; };
+    const hits = d.hits.map((h) => Object.assign({}, h, { play: h.kind === 'dealt' ? lastPlay(me, h.t, 1.6, true) : lastPlay(h.name, h.t, 1.2, false) }));
+    const used = new Set(); for (const h of hits) if (h.play) used.add(h.play);
+    D = { byName, byId, playsBy, callsBy, hits, used, me, state: d.psState || 'off', hasOthersPlays: (d.plays || []).some((x) => x.player && x.player !== me) };
     buildEvents();
   }
   const entries = (p) => (p && p.player && D && D.byName.get(p.player)) || (p ? [p] : []);
@@ -48,7 +54,8 @@ const FX = (() => {
   function buildEvents() {
     if (!D) return; const d = S.d, ev = [];
     if (opt.hits) for (const h of D.hits) ev.push({ t: h.t, k: 'hit', h });
-    for (const p of d.plays || []) { const mine = p.player === D.me; if ((mine && opt.mine) || (!mine && opt.all)) ev.push({ t: p.t, k: 'ab', p, mine }); }
+    for (const p of d.plays || []) { const mine = p.player === D.me;
+      if (mine ? opt.mine : (opt.theirs && p.player && isAtk(p) && !D.used.has(p) && inFightWith(p.player, p.t))) ev.push({ t: p.t, k: 'ab', p, mine }); }   // theirs: only players fighting you, and not the move already shown on a hit
     if (opt.calls) for (const c of d.calls || []) {
       const caller = D.byId.get(c.guid) || (c.player && D.byName.get(c.player) && D.byName.get(c.player)[0]); if (!caller) continue;
       let ok = caller.me || c.player === D.me;
@@ -63,7 +70,7 @@ const FX = (() => {
   const life = () => 1.7 * Math.max(1, S.speed / 1.5);     // replay seconds a pop-up lives
   function active(t) {
     const L = life(), from = ub(EV, t - L, (e) => e.t), out = [], fast = S.speed >= 4;
-    for (let i = from; i < EV.length && EV[i].t <= t + 1e-3; i++) { const e = EV[i]; if (fast && e.k === 'ab') continue; out.push(e); }
+    for (let i = from; i < EV.length && EV[i].t <= t + 1e-3; i++) { const e = EV[i]; if (e.k === 'ab' && (fast || (!e.mine && !fm))) continue; out.push(e); }   // their moves show in follow mode only
     if (!fast) return out;
     // 4x and faster: one pop-up per opponent and direction, summed, so it never spams
     const merged = new Map(), rest = [];
@@ -119,7 +126,7 @@ const FX = (() => {
         let o;
         if (e.k === 'hit') { const a = abOf(e.h.play), taken = e.h.kind === 'taken', dmg = e.sum != null ? e.sum : e.h.dmg;
           const opp = oppAt(e.h, t);
-          o = { file: a && a.file, gname: a ? a.name : 'Hit', icon: true, dino: !a && opp ? opp : null, name: a ? a.name : (DESK() && opp ? (opp.player || opp.species) : ''), text: (taken ? '−' : '') + Math.round(dmg) + (e.n > 1 ? ' ×' + e.n : ''), col: taken ? '#ff5a5a' : '#ffd65a', txtCol: taken ? '#ff8a8a' : '#ffe58a' };
+          o = { file: a && a.file, gname: a ? a.name : 'Hit', icon: true, dino: !(a && a.file) && opp ? opp : null, name: a ? a.name : (DESK() && opp ? (opp.player || opp.species) : ''), text: (taken ? '−' : '') + Math.round(dmg) + (e.n > 1 ? ' ×' + e.n : ''), col: taken ? '#ff5a5a' : '#ffd65a', txtCol: taken ? '#ff8a8a' : '#ffe58a' };
           S.fxActive.push({ k: 'hit', kind: e.h.kind, t: e.h.t, dmg: Math.round(dmg), n: e.n || 1, ability: a ? a.name : null, who: e.h.name || e.h.species }); }
         else if (e.k === 'ab') { const a = abOf(e.p); o = { file: a.file, gname: a.name, name: a.name, col: e.mine ? '#ff9a9a' : colorOf(anchorOf(e, t) || {}), text: '' }; S.fxActive.push({ k: 'ab', t: e.t, ability: a.name, who: e.p.player }); }
         else { const a = AbMatch.call(e.c.call, e.c.species); o = { file: a.file, gname: a.name, icon: !!a.file, name: a.name, text: a.file ? '' : a.name, col: '#9fd8ff', txtCol: '#d8efff' };
@@ -159,9 +166,10 @@ const FX = (() => {
     const ids = entries(p).flatMap((x) => x.ids || [x.id]);
     const myHits = D.hits.filter((h) => h.t <= t && (p.player ? h.name === p.player : h.actor === p.id));
     const dealt = myHits.filter((h) => h.kind === 'dealt'), taken = myHits.filter((h) => h.kind === 'taken'), sum = (L) => Math.round(L.reduce((a, h) => a + h.dmg, 0));
-    const plays = (p.player && D.playsBy.get(p.player) || []).filter((x) => x.t <= t);
+    const plays = (p.player && D.playsBy.get(p.player) || []).filter((x) => x.t <= t && !NOSHOW.test(x.ability));
     const ab = new Map(); for (const x of plays) { const a = abOf(x), k = a.name; const o = ab.get(k) || { a, n: 0, last: 0 }; o.n++; o.last = x.t; ab.set(k, o); }
-    const abl = [...ab.values()].sort((A, B) => B.n - A.n);
+    const abl = [...ab.values()].sort((A, B) => B.n - A.n).slice(0, desk ? 8 : 5), recent = plays.slice(-(desk ? 8 : 6)).reverse();
+    const theirs = p.player && p.player !== D.me;
     const calls = (D.callsBy.get(p.player || 'guid:' + p.id) || []).filter((c) => c.t <= t).slice(-4).reverse();
     const growth = cur.growth != null ? Math.round(cur.growth * 100) + '% grown' : '';
     let h = "<div class=pc><div class=pchead><span class=bd style='--c:" + col + "'>" + PotIcons.iconSvg(cur.species, col) + "</span><div class=pcm><div class=pcn><b>" + esc(name) + '</b>' + (cur.character && cur.character !== p.player ? " <span class=sub>“" + esc(cur.character) + "”</span>" : '') + '</div>' +
@@ -171,11 +179,17 @@ const FX = (() => {
     h += "<div class=pcvs><span class=d title='Damage you dealt to them'>You hit them <b>" + sum(dealt) + '</b>' + (desk ? ' (' + dealt.length + (dealt.length === 1 ? ' hit)' : ' hits)') : ' ×' + dealt.length) + "</span><span class=t title='Damage they dealt to you'>They hit you <b>" + sum(taken) + '</b>' + (desk ? ' (' + taken.length + (taken.length === 1 ? ' hit)' : ' hits)') : ' ×' + taken.length) + '</span></div>';
     const st = chipsFor(ids, t); if (st.length) h += "<div class='chips pcchips'>" + chipHtml(st) + '</div>';
     if (p.player) {
-      if (!(D.playsBy.get(p.player) || []).length && !D.hasOthersPlays) h += "<div class='sub pcnone'>" + (desk ? "Their moves, subspecies, kit, stamina, hunger and thirst aren't in the replay file (only your own moves are), so they can't be shown." : "Their moves aren't recorded in the replay.") + '</div>';
-      else { h += "<div class=pcsec>Seen using <span>only moves the replay saw them use</span></div>";
-      h += abl.length ? "<div class=abl>" + abl.map((o) => "<span class=ab title='" + esc(o.a.name) + ' · used ' + o.n + "×'>" + iconHtml(o.a) + (desk ? '<em>' + esc(o.a.name) + '</em>' : '') + '<b>' + o.n + '</b></span>').join('') + '</div>' : "<div class='sub pcnone'>Nothing yet at this point in the replay.</div>"; }
+      if (theirs && D.state !== 'ok') h += "<div class='sub pcnone'>" + (D.state === 'wait' ? "Potservers' reader asked us to wait, so their moves weren't read." : "Their moves couldn't be read from this replay.") + '</div>';
+      else {
+        h += "<div class=pcsec>Recent moves<span>" + plays.length + (plays.length === 1 ? ' move' : ' moves') + ' so far</span>' + (theirs ? "<a class=pcr href='https://potservers.net' target=_blank rel=noopener>Data from Potservers</a>" : '') + '</div>';
+        if (!plays.length) h += "<div class='sub pcnone'>No moves seen yet at this point.</div>";
+        else {
+          const mk = (o) => { const a = abOf(o); return "<span class='ab rc' title='" + esc(a.name) + ' at ' + fmt(o.t) + "'>" + iconHtml(a) + (desk ? '<em>' + esc(a.name) + '</em>' : '') + '</span>'; };
+          h += "<div class='abl rcl'>" + recent.map(mk).join('') + '</div>';
+          if (desk) h += "<div class=pcsec>Most used</div><div class=abl>" + abl.map((o) => "<span class=ab title='" + esc(o.a.name) + ' · used ' + o.n + "×'>" + iconHtml(o.a) + (desk ? '<em>' + esc(o.a.name) + '</em>' : '') + '<b>' + o.n + '</b></span>').join('') + '</div>';
+        } }
       if (calls.length) h += "<div class=pcsec>Calls</div><div class=abl>" + calls.map((c) => { const a = AbMatch.call(c.call, c.species); return "<span class='ab call' title='" + esc(a.name) + ' at ' + fmt(c.t) + "'>" + (a.file ? iconHtml(a) : '') + (desk || !a.file ? '<em>' + esc(a.name) + '</em>' : '') + '<b>' + fmt(c.t) + '</b></span>'; }).join('') + '</div>';
-      if (desk && D.hasOthersPlays) h += "<div class='sub pcnote'>Other players' subspecies, full kit, stamina, hunger and thirst aren't in the replay file, so they aren't shown.</div>";
+      if (desk && theirs) h += "<div class='sub pcnote'>Subspecies, full kit, stamina, hunger and thirst aren't in the replay file, so they aren't shown.</div>";
     } else h += "<div class='sub pcnote'>Wild AI dino.</div>";
     h += '</div>'; cardKey = key; cardHtml = h; return h;
   }

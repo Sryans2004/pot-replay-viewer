@@ -65,7 +65,7 @@ function openReplay(file) {
     else if (m.type === 'done') {
       setProg(96, 'Building the view…');
       setTimeout(() => {
-        const d = JSON.parse(m.json); S.timing = m.timing; S.timing.wall = (performance.now() - t0) / 1000; d.replay = file.name;
+        const d = JSON.parse(m.json); d.psState = m.ps ? m.ps.state : 'off'; if (m.ps && m.ps.plays.length) d.plays = (d.plays || []).filter((x) => x.src !== 'ps').concat(m.ps.plays).sort((a, b) => a.t - b.t); S.timing = m.timing; S.timing.wall = (performance.now() - t0) / 1000; d.replay = file.name;
         console.log('decode seconds', JSON.stringify(S.timing));
         load(d); busy(false); const pv = S.pendingVideo; S.pendingVideo = null; if (pv) setVideo(pv); setTimeout(window.regSW, 3000);
       }, 30);
@@ -372,7 +372,7 @@ $('#mAbout').onclick = $('#wAbout').onclick = showAbout; $('#aClose').onclick = 
 $('#logo').innerHTML = $('#wlogo').innerHTML = PotIcons.iconSvg('Tyrannosaurus', 'currentColor');
 $('#welcome').hidden = false; resize();
 // Build label + self-update. The service worker is registered right away (it no longer competes with the decoder: the page itself is network-first).
-const BUILD = '2026.12.10-6';
+const BUILD = '2026.12.10-7';
 $('#buildLbl').textContent = BUILD;
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   let refreshing = false;

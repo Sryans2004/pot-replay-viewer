@@ -1,9 +1,9 @@
 'use strict';
 // Offline cache + self-updating. The page (navigation) and sw.js are NETWORK-FIRST so a new deploy shows on the next open.
 // Everything else is served from the versioned cache and refreshed in the background. Old caches are deleted on activate.
-const BUILD = '2026.12.10-6';
+const BUILD = '2026.12.10-7';
 const V = 'potreplay-' + BUILD;
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'icons.js', 'sheet.js', 'abmatch.js', 'fx.js', 'abicons/index.json', 'maps/Island-2048.webp', 'worker.js', 'parse.bundle.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'icons.js', 'sheet.js', 'abmatch.js', 'fx.js', 'abicons/index.json', 'ps/ps_replay.wasm', 'maps/Island-2048.webp', 'worker.js', 'parse.bundle.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'py/webexport.py', 'py/pottracker/__init__.py', 'py/pottracker/replay_decode.py',
   'py/pottracker/replay_positions.py', 'py/tools/gt/extract_effects.py', 'py/tools/viewer/export.py',
   'pyodide/pyodide.js', 'pyodide/pyodide.asm.js', 'pyodide/pyodide.asm.wasm', 'pyodide/python_stdlib.zip', 'pyodide/pyodide-lock.json'];
